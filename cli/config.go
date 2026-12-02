@@ -43,6 +43,8 @@ type Config struct {
 	// fields then refuse user-file and env overrides so a developer cannot
 	// disable or redirect the org firewall.
 	managed bool
+	// pairedMCP is set by a preToolUse registration paired with beforeMCPExecution.
+	pairedMCP bool
 }
 
 const (
@@ -196,6 +198,9 @@ func (c *Config) eventEnabled(name string) bool {
 		return true
 	}
 	enabled, found := c.Events[name]
+	if !found && name == "beforeMCPExecution" {
+		enabled, found = c.Events["preToolUse"]
+	}
 	return !found || enabled
 }
 
