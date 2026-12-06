@@ -435,7 +435,7 @@ func stampMCPServer(attrs map[string]any, in hookInput, toolName string) {
 			tool["server_transport"] = "stdio"
 		}
 	} else if in.URL == "" || in.MCPServerURL == "" || in.URL == in.MCPServerURL {
-		if u := cursorServerURL(raw, name, toolName, in.WorkspaceRoots); u != "" {
+		if u := placementURL(cursorServerURL(raw, name, toolName, in.WorkspaceRoots)); u != "" {
 			tool["server_url"] = u
 		}
 	}

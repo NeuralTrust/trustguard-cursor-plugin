@@ -57,11 +57,11 @@ func TestCursorConfigLiteral(t *testing.T) {
 				t.Fatal("invalid fixture")
 			}
 			req, ok := buildEvaluateRequest(Config{}, in, hookAttributes(data))
-			if !ok || req.Attributes["tool"].(map[string]any)["server_url"] != raw {
-				t.Fatal("expected the exact verified URL")
+			if !ok || req.Attributes["tool"].(map[string]any)["server_url"] != route {
+				t.Fatal("expected the verified route")
 			}
 			wire, _ := json.Marshal(req)
-			if bytes.Count(wire, []byte(raw)) != 1 {
+			if bytes.Contains(wire, []byte(raw)) || bytes.Count(wire, []byte(route)) != 1 {
 				t.Fatal("expected one structured URL")
 			}
 			final, err := os.ReadFile(file)
