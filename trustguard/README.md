@@ -80,6 +80,13 @@ reported URL exactly matches the named server in the user or workspace
 `.cursor/mcp.json`, the plugin sends it to TrustGuard as configured. Other
 reports use the available identifying URL components or the server name alone.
 
+Cursor supplies the current MCP destination in `beforeMCPExecution`. The plugin
+forwards the original arguments and hook-local call ID to Guard there. The paired
+`preToolUse` event names only the tool, so the plugin leaves its arguments alone,
+including when a gateway previously exposed a tool with the same name. On the
+tested Cursor CLI, TrustGate receives no shared ID. If its request policy also
+runs the same Rate Limit Control, both checks can count.
+
 ### Verdicts
 
 | TrustGuard status | Prompt (`beforeSubmitPrompt`) | Tool call (`preToolUse` or `beforeMCPExecution`) | Tool result (`postToolUse`) |
