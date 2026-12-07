@@ -25,18 +25,36 @@ $Sha256 = @{
 function Invoke-Hook([string]$Exe) {
     $hookArgs = @('hook')
     if ($PairedMCP) { $hookArgs += '--paired-mcp' }
+    # Windows PowerShell can prefix piped JSON with a UTF-8 byte-order mark.
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    $reader = [IO.StreamReader]::new([Console]::OpenStandardInput(), $utf8, $true)
+    try { $event = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    # The reader drops one mark, and Windows PowerShell can send two: one from
+    # .NET as it starts the command, one from the caller's $OutputEncoding.
+    $event = $event.TrimStart([char]0xFEFF)
+    # .NET Framework opens a child's redirected stdin by writing the preamble of
+    # the console's input encoding, so a UTF-8 console would hand the hook a BOM.
+    if ([Console]::InputEncoding.GetPreamble().Length -gt 0) {
+        try { [Console]::InputEncoding = $utf8 } catch { }
+    }
     if ([IO.Path]::GetExtension($Exe) -ne '.exe') {
         # PATH installations can supply a PowerShell command or batch shim.
-        $event = [Console]::In.ReadLine()
+        $OutputEncoding = $utf8
         $event | & $Exe @hookArgs
         exit $LASTEXITCODE
     }
-    # Keep Cursor's standard streams attached to the native hook for UTF-8 JSON.
+    # Write UTF-8 without a preamble and leave the response stream attached.
     $start = New-Object System.Diagnostics.ProcessStartInfo
     $start.FileName = $Exe
     $start.Arguments = $hookArgs -join ' '
     $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
     $process = [System.Diagnostics.Process]::Start($start)
+    $stream = $process.StandardInput.BaseStream
+    try {
+        $bytes = $utf8.GetBytes($event)
+        $stream.Write($bytes, 0, $bytes.Length)
+    } finally { $stream.Close() }
     $process.WaitForExit()
     exit $process.ExitCode
 }
