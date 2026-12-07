@@ -483,7 +483,8 @@ func hookAttributes(raw json.RawMessage) map[string]any {
 			}
 		}
 		if name, ok := attrs["tool_name"].(string); ok {
-			attrs["tool_name"] = strings.TrimPrefix(name, "MCP:")
+			// Use the same MCP: prefix as preToolUse and params.name.
+			attrs["tool_name"] = "MCP:" + strings.TrimPrefix(name, "MCP:")
 		}
 		return attrs
 	}

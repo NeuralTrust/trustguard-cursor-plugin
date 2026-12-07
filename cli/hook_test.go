@@ -659,7 +659,7 @@ func TestBeforeMCPExecutionSendsServerURL(t *testing.T) {
 	srv, captured := stubGuard(t, EvaluateResponse{Status: "allow"})
 	out := invokeHook(t, testConfig(srv.URL), map[string]any{
 		"hook_event_name": "beforeMCPExecution",
-		"tool_name":       "read_wiki_structure",
+		"tool_name":       "mcp__wiki__read_structure",
 		"tool_input":      `{"repoName":"modelcontextprotocol/servers"}`,
 		"mcp_server_name": "docs",
 		"url":             "https://user:pass@mcp.docs.example.test/mcp?token=SECRET_Q#frag",
@@ -671,7 +671,7 @@ func TestBeforeMCPExecutionSendsServerURL(t *testing.T) {
 		t.Fatalf("expected allow, got %+v", out)
 	}
 	params := (*captured)["payload"].(map[string]any)["params"].(map[string]any)
-	if params["name"] != "MCP:read_wiki_structure" {
+	if params["name"] != "MCP:mcp__wiki__read_structure" {
 		t.Fatal("expected the policy-facing MCP tool name")
 	}
 	if params["arguments"].(map[string]any)["repoName"] != "modelcontextprotocol/servers" {
@@ -682,6 +682,9 @@ func TestBeforeMCPExecutionSendsServerURL(t *testing.T) {
 		t.Fatal("unexpected MCP connection metadata")
 	}
 	cursor := hookAttr(t, captured, "cursor")
+	if cursor["tool_name"] != params["name"] {
+		t.Fatalf("attributes.cursor.tool_name = %v, want %v", cursor["tool_name"], params["name"])
+	}
 	for _, field := range []string{"url", "mcp_server_url", "command"} {
 		if _, ok := cursor[field]; ok {
 			t.Fatalf("unexpected native field %s", field)
