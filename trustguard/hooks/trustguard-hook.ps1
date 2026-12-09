@@ -12,7 +12,7 @@
 # The $Version and $Sha256 table are updated automatically by the Release
 # workflow on every push to main.
 
-param([switch]$InstallOnly)
+param([switch]$InstallOnly, [switch]$PairedMCP)
 
 $Version = '0.1.9'
 
@@ -22,14 +22,41 @@ $Sha256 = @{
     'arm64' = '753b15458838c91b09d81be3ca3a86ad258853434262c4ecdd804b26c4efb8a3'
 }
 
-# Read a single line: the hook payload is one JSON document and Cursor may
-# keep stdin open, so ReadToEnd would wait forever for an EOF that never comes.
-$Stdin = if ($InstallOnly) { $null } else { [Console]::In.ReadLine() }
-
 function Invoke-Hook([string]$Exe) {
-    $out = $Stdin | & $Exe hook
-    if ($null -ne $out) { Write-Output $out }
-    exit $LASTEXITCODE
+    $hookArgs = @('hook')
+    if ($PairedMCP) { $hookArgs += '--paired-mcp' }
+    # Windows PowerShell can prefix piped JSON with a UTF-8 byte-order mark.
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    $reader = [IO.StreamReader]::new([Console]::OpenStandardInput(), $utf8, $true)
+    try { $event = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    # The reader drops one mark, and Windows PowerShell can send two: one from
+    # .NET as it starts the command, one from the caller's $OutputEncoding.
+    $event = $event.TrimStart([char]0xFEFF)
+    # .NET Framework opens a child's redirected stdin by writing the preamble of
+    # the console's input encoding, so a UTF-8 console would hand the hook a BOM.
+    if ([Console]::InputEncoding.GetPreamble().Length -gt 0) {
+        try { [Console]::InputEncoding = $utf8 } catch { }
+    }
+    if ([IO.Path]::GetExtension($Exe) -ne '.exe') {
+        # PATH installations can supply a PowerShell command or batch shim.
+        $OutputEncoding = $utf8
+        $event | & $Exe @hookArgs
+        exit $LASTEXITCODE
+    }
+    # Write UTF-8 without a preamble and leave the response stream attached.
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $Exe
+    $start.Arguments = $hookArgs -join ' '
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $process = [System.Diagnostics.Process]::Start($start)
+    $stream = $process.StandardInput.BaseStream
+    try {
+        $bytes = $utf8.GetBytes($event)
+        $stream.Write($bytes, 0, $bytes.Length)
+    } finally { $stream.Close() }
+    $process.WaitForExit()
+    exit $process.ExitCode
 }
 
 function Exit-FailOpen([string]$Message) {

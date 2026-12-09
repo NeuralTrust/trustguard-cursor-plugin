@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,6 +34,13 @@ type hookInput struct {
 
 	// postToolUse — the tool result, JSON-stringified by Cursor.
 	ToolOutput string `json:"tool_output"`
+
+	// beforeMCPExecution — the server the MCP call goes to: url (and its alias
+	// mcp_server_url) for an HTTP/SSE server, command for a stdio one.
+	MCPServerName string `json:"mcp_server_name"`
+	URL           string `json:"url"`
+	MCPServerURL  string `json:"mcp_server_url"`
+	Command       string `json:"command"`
 }
 
 // hookOutput is the stdout answer, and every event reads a different field:
@@ -140,6 +148,11 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 		if in.ToolName == "" {
 			return base, false
 		}
+		// An MCP tool (MCP:<tool>) is checked in beforeMCPExecution, which
+		// names its server; checking it here too would check the call twice.
+		if cfg.pairedMCP && strings.HasPrefix(in.ToolName, "MCP:") && cfg.eventEnabled("beforeMCPExecution") {
+			return base, false
+		}
 		// code_sanitation scores a raw command line, so Shell keeps the `all`
 		// shape it had as its own event; every other tool is scored as the
 		// tools/call it already is.
@@ -159,6 +172,24 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 				"arguments": decodeToolArguments(in),
 			},
 		}
+		return base, true
+
+	case "beforeMCPExecution":
+		name := strings.TrimPrefix(in.ToolName, "MCP:")
+		if name == "" {
+			return base, false
+		}
+		base.Protocol = "mcp"
+		base.Payload = map[string]any{
+			"jsonrpc": "2.0",
+			"id":      1,
+			"method":  "tools/call",
+			"params": map[string]any{
+				"name":      "MCP:" + name,
+				"arguments": decodeToolArguments(in),
+			},
+		}
+		stampMCPServer(base.Attributes, in, name)
 		return base, true
 
 	case "postToolUse":
@@ -203,22 +234,31 @@ func shellCommand(in hookInput) string {
 
 func decodeToolArguments(in hookInput) any {
 	raw := in.Arguments
-	if len(raw) == 0 {
+	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		raw = in.ToolInput
 	}
 	if len(raw) == 0 {
 		return map[string]any{}
 	}
-	var asMap map[string]any
-	if err := json.Unmarshal(raw, &asMap); err == nil {
-		return asMap
+	var value any
+	if err := decodeNumbers(raw, &value); err != nil {
+		return map[string]any{"input": string(raw)}
+	}
+	switch arg := value.(type) {
+	case nil:
+		return map[string]any{}
+	case map[string]any:
+		return arg
+	case string:
+		// beforeMCPExecution can send a JSON string holding the object.
+		inner := []byte(arg)
+		var object map[string]any
+		if json.Valid(inner) && decodeNumbers(inner, &object) == nil && object != nil {
+			return object
+		}
 	}
 	// tools/call arguments must be an object; wrap scalar/array/string forms.
-	var asAny any
-	if err := json.Unmarshal(raw, &asAny); err == nil {
-		return map[string]any{"input": asAny}
-	}
-	return map[string]any{"input": string(raw)}
+	return map[string]any{"input": value}
 }
 
 // applyVerdict folds the guard status into a hook decision:
@@ -379,21 +419,79 @@ func stampToolName(attrs map[string]any, toolName string) {
 	attrs["tool"] = map[string]any{"name": toolName}
 }
 
+// stampMCPServer adds the connection identity supplied by beforeMCPExecution.
+func stampMCPServer(attrs map[string]any, in hookInput, toolName string) {
+	tool := map[string]any{}
+	name := strings.TrimSpace(in.MCPServerName)
+	if name != "" {
+		tool["server"] = name
+	}
+	raw := in.MCPServerURL
+	if raw == "" {
+		raw = in.URL
+	}
+	if raw == "" {
+		if isStdioCommand(in.Command, name) {
+			tool["server_transport"] = "stdio"
+		}
+	} else if in.URL == "" || in.MCPServerURL == "" || in.URL == in.MCPServerURL {
+		if u := placementURL(cursorServerURL(raw, name, toolName, in.WorkspaceRoots)); u != "" {
+			tool["server_url"] = u
+		}
+	}
+	if len(tool) > 0 {
+		attrs["tool"] = tool
+	}
+}
+
+func isStdioCommand(command, name string) bool {
+	command = strings.TrimSpace(command)
+	if command == "" || strings.Trim(command, "\"'") == name {
+		return false
+	}
+	words := strings.Fields(command)
+	program := strings.Trim(words[0], "\"'")
+	if strings.Contains(program, "://") {
+		return false
+	}
+	hasArgs := len(words) > 1 && (name != "" || strings.HasPrefix(words[1], "-"))
+	return hasArgs || strings.HasPrefix(program, "/") || strings.HasPrefix(program, "./") ||
+		strings.HasPrefix(program, `\\`) || strings.HasPrefix(program, `.\`) ||
+		(len(program) >= 3 && program[1] == ':' && (program[2] == '\\' || program[2] == '/'))
+}
+
 // hookContentFields are the stdin fields that hold what an event is evaluated
 // on: the prompt, the tool's arguments (under either spelling), the tool's output. The payload already carries them, the output clipped to
 // MaxContentBytes. A second copy under attributes.cursor would be stored as
 // sent, unclipped, and no detector reads attributes, so DLP would never mask it.
 var hookContentFields = []string{"prompt", "tool_input", "arguments", "tool_output"}
 
-// hookAttributes is the stdin JSON as a map so every field Cursor sent
-// (including ones this binary does not decode) travels in attributes.cursor,
-// except the content fields, which travel in the payload.
+// hookServerFields are represented separately from native hook metadata.
+var hookServerFields = []string{"url", "mcp_server_url", "command"}
+
+// beforeMCPExecution forwards only the identity and correlation metadata.
 func hookAttributes(raw json.RawMessage) map[string]any {
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
 		return map[string]any{}
 	}
+	if m["hook_event_name"] == "beforeMCPExecution" {
+		attrs := make(map[string]any)
+		for _, key := range []string{"hook_event_name", "tool_name", "mcp_server_name", "tool_use_id", "conversation_id", "generation_id", "model"} {
+			if value, ok := m[key].(string); ok {
+				attrs[key] = value
+			}
+		}
+		if name, ok := attrs["tool_name"].(string); ok {
+			// Use the same MCP: prefix as preToolUse and params.name.
+			attrs["tool_name"] = "MCP:" + strings.TrimPrefix(name, "MCP:")
+		}
+		return attrs
+	}
 	for _, field := range hookContentFields {
+		delete(m, field)
+	}
+	for _, field := range hookServerFields {
 		delete(m, field)
 	}
 	return m

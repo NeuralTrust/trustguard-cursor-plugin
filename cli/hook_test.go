@@ -653,3 +653,128 @@ func hookAttr(t *testing.T, captured *map[string]any, key string) map[string]any
 	}
 	return nested
 }
+
+func TestBeforeMCPExecutionSendsServerURL(t *testing.T) {
+	isolatedCursorHome(t)
+	srv, captured := stubGuard(t, EvaluateResponse{Status: "allow"})
+	out := invokeHook(t, testConfig(srv.URL), map[string]any{
+		"hook_event_name": "beforeMCPExecution",
+		"tool_name":       "mcp__wiki__read_structure",
+		"tool_input":      `{"repoName":"modelcontextprotocol/servers"}`,
+		"mcp_server_name": "docs",
+		"url":             "https://user:pass@mcp.docs.example.test/mcp?token=SECRET_Q#frag",
+		"mcp_server_url":  "https://user:pass@mcp.docs.example.test/mcp?token=SECRET_Q#frag",
+		"tool_use_id":     "c5d5999f",
+	})
+
+	if out.Permission != permissionAllow {
+		t.Fatalf("expected allow, got %+v", out)
+	}
+	params := (*captured)["payload"].(map[string]any)["params"].(map[string]any)
+	if params["name"] != "MCP:mcp__wiki__read_structure" {
+		t.Fatal("expected the policy-facing MCP tool name")
+	}
+	if params["arguments"].(map[string]any)["repoName"] != "modelcontextprotocol/servers" {
+		t.Fatalf("expected the JSON-string arguments decoded, got %v", params["arguments"])
+	}
+	tool := hookAttr(t, captured, "tool")
+	if tool["server"] != "docs" || tool["server_url"] != "https://mcp.docs.example.test/mcp" {
+		t.Fatal("unexpected MCP connection metadata")
+	}
+	cursor := hookAttr(t, captured, "cursor")
+	if cursor["tool_name"] != params["name"] {
+		t.Fatalf("attributes.cursor.tool_name = %v, want %v", cursor["tool_name"], params["name"])
+	}
+	for _, field := range []string{"url", "mcp_server_url", "command"} {
+		if _, ok := cursor[field]; ok {
+			t.Fatalf("unexpected native field %s", field)
+		}
+	}
+	if cursor["tool_use_id"] != "c5d5999f" {
+		t.Fatal("expected the local tool use ID")
+	}
+	if body, _ := json.Marshal(*captured); strings.Contains(string(body), "SECRET_Q") || strings.Contains(string(body), "pass@") {
+		t.Fatal("unexpected URL component in the request")
+	}
+}
+
+func TestBeforeMCPExecutionStdioSendsNoCommand(t *testing.T) {
+	srv, captured := stubGuard(t, EvaluateResponse{Status: "allow"})
+	invokeHook(t, testConfig(srv.URL), map[string]any{
+		"hook_event_name": "beforeMCPExecution",
+		"tool_name":       "echo",
+		"tool_input":      `{"text":"a"}`,
+		"mcp_server_name": "local-tools",
+		"command":         "npx -y some-server --api-key SECRET_ARG",
+	})
+
+	tool := hookAttr(t, captured, "tool")
+	if tool["server"] != "local-tools" || tool["server_transport"] != "stdio" {
+		t.Fatal("expected server and stdio transport")
+	}
+	if _, ok := tool["server_url"]; ok {
+		t.Fatal("unexpected URL for stdio")
+	}
+	if body, _ := json.Marshal(*captured); strings.Contains(string(body), "SECRET_ARG") {
+		t.Fatal("unexpected stdio argument in the request")
+	}
+}
+
+func TestBeforeMCPExecutionBlockDenies(t *testing.T) {
+	srv, _ := stubGuard(t, blockResponse("prompt_injection", "Prompt Guard"))
+	out := invokeHook(t, testConfig(srv.URL), map[string]any{
+		"hook_event_name": "beforeMCPExecution",
+		"tool_name":       "echo",
+		"tool_input":      `{"text":"a"}`,
+		"mcp_server_name": "local-tools",
+		"url":             "https://mcp.example.com/mcp",
+	})
+	if out.Permission != permissionDeny {
+		t.Fatalf("expected deny, got %+v", out)
+	}
+}
+
+func TestPreToolUseLeavesMCPToolsToBeforeMCPExecution(t *testing.T) {
+	srv, captured := stubGuard(t, blockResponse("prompt_injection", "Prompt Guard"))
+	cfg := testConfig(srv.URL)
+	cfg.pairedMCP = true
+	out := invokeHook(t, cfg, map[string]any{
+		"hook_event_name": "preToolUse",
+		"tool_name":       "MCP:echo",
+		"tool_input":      map[string]any{"text": "a"},
+	})
+	if out.Permission != permissionAllow {
+		t.Fatalf("expected allow without evaluation, got %+v", out)
+	}
+	if len(*captured) != 0 {
+		t.Fatalf("preToolUse must not evaluate an MCP tool, sent %v", *captured)
+	}
+}
+
+func TestServerURL(t *testing.T) {
+	for label, tc := range map[string]struct{ raw, want string }{
+		"mcp":                     {"https://mcp.docs.example.test/mcp", "https://mcp.docs.example.test/mcp"},
+		"client":                  {"HTTPS://mcp.contacts.example.test/anthropic?x=1", "https://mcp.contacts.example.test/anthropic"},
+		"server name":             {"http://user:secret@127.0.0.1:47812/seg42/mcp?key=k", "http://127.0.0.1:47812/seg42/mcp"},
+		"host only":               {"https://mcp.metrics.example.test?token=abc", "https://mcp.metrics.example.test"},
+		"params":                  {"https://example.invalid/mcp;param/echo", "https://example.invalid/mcp/echo"},
+		"param only":              {"https://example.invalid/mcp/;param/echo", ""},
+		"tool name":               {"https://example.invalid/mcp/echo", "https://example.invalid/mcp/echo"},
+		"host label":              {"https://mail.example.invalid/mcp/mail/", "https://mail.example.invalid/mcp/mail/"},
+		"display name":            {"https://example.invalid/mcp/mail", "https://example.invalid/mcp/mail"},
+		"unknown":                 {"https://example.invalid/mcp/opaque-marker", ""},
+		"word":                    {"https://example.invalid/mcp/privateword", ""},
+		"encoded slash":           {"https://example.invalid/mcp%2fecho", ""},
+		"encoded semicolon":       {"https://example.invalid/mcp%3bparam/echo", ""},
+		"encoded param separator": {"https://example.invalid/mcp;param%2fecho", ""},
+		"empty segment":           {"https://example.invalid/mcp//echo", ""},
+		"dot segment":             {"https://example.invalid/mcp/../echo", ""},
+		"empty":                   {"", ""},
+		"invalid":                 {"not a url", ""},
+		"scheme":                  {"file:///etc/passwd", ""},
+	} {
+		if got := serverURL(tc.raw, "seg42", "echo", "Mail"); got != tc.want {
+			t.Errorf("%s: unexpected projected URL", label)
+		}
+	}
+}

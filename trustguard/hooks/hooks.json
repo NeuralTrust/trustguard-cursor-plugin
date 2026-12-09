@@ -9,6 +9,12 @@
     ],
     "preToolUse": [
       {
+        "command": "sh ./hooks/trustguard-hook.sh --paired-mcp || ./hooks/trustguard-hook.cmd -PairedMCP",
+        "timeout": 30
+      }
+    ],
+    "beforeMCPExecution": [
+      {
         "command": "sh ./hooks/trustguard-hook.sh || ./hooks/trustguard-hook.cmd",
         "timeout": 30
       }
