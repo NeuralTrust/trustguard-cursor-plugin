@@ -109,23 +109,16 @@ func (c *guardClient) Evaluate(ctx context.Context, req EvaluateRequest) (*Evalu
 	}
 	defer res.Body.Close()
 
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("trustguard HTTP %d", res.StatusCode)
+	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes))
 	if err != nil {
 		return nil, fmt.Errorf("read evaluate response: %w", err)
-	}
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("trustguard HTTP %d: %s", res.StatusCode, truncate(string(body), 200))
 	}
 	var parsed EvaluateResponse
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return nil, fmt.Errorf("decode evaluate response: %w", err)
 	}
 	return &parsed, nil
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "…"
 }

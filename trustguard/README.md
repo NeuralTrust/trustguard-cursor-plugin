@@ -7,7 +7,7 @@
 
 | Surface | When it runs | Backend |
 |---|---|---|
-| Hooks (`beforeSubmitPrompt`, `preToolUse`, `postToolUse`) | Every agent turn / tool | TrustGuard `POST /v1/evaluate` |
+| Hooks (`beforeSubmitPrompt`, `preToolUse`, `beforeMCPExecution`, `postToolUse`) | Every agent turn / tool | TrustGuard `POST /v1/evaluate` |
 | MCP server **TrustGate** | When the agent uses MCP tools | TrustGate MCP plane `…/{consumer}/mcp` |
 
 An admin creates **one Cursor collector** (firewall) and **one MCP consumer**
@@ -64,16 +64,32 @@ different credential.
 | Cursor event | When it runs | What TrustGuard sees |
 |---|---|---|
 | `beforeSubmitPrompt` | User hits send | The prompt (`llm` / input) |
-| `preToolUse` | Before any tool runs | Shell command (`all`) or tool call (`mcp` / input) |
+| `preToolUse` | Before a built-in tool runs | Shell command (`all`) or tool call (`mcp` / input) |
+| `beforeMCPExecution` | Before an MCP tool runs | Tool call and available server identity (`mcp` / input) |
 | `postToolUse` | After a tool returns | Tool output (`mcp` / output) |
 
-`preToolUse` is generic: Shell, Read, Write, MCP, Task/subagents. When the agent
-calls tools via the bundled TrustGate MCP server, those calls are still gated by
-the same hooks.
+The packaged plugin supplies both tool registrations. For custom registrations,
+use `trustguard-cursor hook --paired-mcp` for `preToolUse` when `beforeMCPExecution`
+runs `trustguard-cursor hook`. A standalone `preToolUse` uses `trustguard-cursor hook`
+for all tools. The MCP event inherits the `preToolUse` event preference unless
+`events.beforeMCPExecution` is configured explicitly. With only `preToolUse`
+enabled, it evaluates all tool calls.
+
+Cursor reports the server name and endpoint for remote MCP tools. When the
+reported URL exactly matches the named server in the user or workspace
+`.cursor/mcp.json`, the plugin sends it to TrustGuard as configured. Other
+reports use the available identifying URL components or the server name alone.
+
+Cursor supplies the current MCP destination in `beforeMCPExecution`. The plugin
+forwards the original arguments and hook-local call ID to Guard there. The paired
+`preToolUse` event names only the tool, so the plugin leaves its arguments alone,
+including when a gateway previously exposed a tool with the same name. On the
+tested Cursor CLI, TrustGate receives no shared ID. If its request policy also
+runs the same Rate Limit Control, both checks can count.
 
 ### Verdicts
 
-| TrustGuard status | Prompt (`beforeSubmitPrompt`) | Tool call (`preToolUse`) | Tool result (`postToolUse`) |
+| TrustGuard status | Prompt (`beforeSubmitPrompt`) | Tool call (`preToolUse` or `beforeMCPExecution`) | Tool result (`postToolUse`) |
 |---|---|---|---|
 | `block` | Dropped — `TrustGuard blocked this action` | Denied | Context injected: treat result as untrusted |
 | `ask` | Submitted with warning (no confirmation UI) | `permission: "ask"` | Allowed — must not revoke an already-approved tool |
@@ -201,7 +217,7 @@ trustguard/
 ├── mcp.json                     # TrustGate remote MCP entry (${…} placeholders)
 ├── assets/logo.svg
 ├── hooks/
-│   ├── hooks.json               # beforeSubmitPrompt, preToolUse, postToolUse
+│   ├── hooks.json               # beforeSubmitPrompt, preToolUse, beforeMCPExecution, postToolUse
 │   ├── trustguard-hook.sh       # macOS / Linux (+ Git Bash)
 │   ├── trustguard-hook.cmd      # Windows entry
 │   └── trustguard-hook.ps1      # Windows bootstrap

@@ -31,7 +31,9 @@ func main() {
 	var err error
 	switch cmd {
 	case "hook":
-		err = runHook(os.Stdin, os.Stdout, loadConfig())
+		cfg := loadConfig()
+		cfg.pairedMCP = len(os.Args) > 2 && os.Args[2] == "--paired-mcp"
+		err = runHook(os.Stdin, os.Stdout, cfg)
 	case "version":
 		fmt.Println(integrationVersion)
 	case "help", "-h", "--help":

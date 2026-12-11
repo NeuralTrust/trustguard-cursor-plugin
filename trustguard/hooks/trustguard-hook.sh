@@ -33,7 +33,7 @@ fail_open() {
 
 # 1. A binary on the PATH always wins (manual, MDM or package-manager install).
 if command -v trustguard-cursor >/dev/null 2>&1; then
-    exec trustguard-cursor hook
+    exec trustguard-cursor hook "$@"
 fi
 
 # Git Bash / MSYS on Windows runs this script too; it needs the .exe artifact.
@@ -48,7 +48,7 @@ esac
 # 2. Cached pinned version.
 BIN="$BIN_DIR/trustguard-cursor-$VERSION$EXT"
 if [ -x "$BIN" ]; then
-    exec "$BIN" hook
+    exec "$BIN" hook "$@"
 fi
 
 # 3. Not cached: install in the background and fail open right away. Downloading
