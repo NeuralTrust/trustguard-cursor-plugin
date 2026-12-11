@@ -90,7 +90,7 @@ func viaBroker(ctx context.Context, endpoint string, body []byte) (*EvaluateResp
 		}
 	}
 	if ans.Status != 200 {
-		return nil, fmt.Errorf("trustguard HTTP %d: %s", ans.Status, truncate(string(ans.Body), 200))
+		return nil, fmt.Errorf("trustguard HTTP %d", ans.Status)
 	}
 	var parsed EvaluateResponse
 	if err := json.Unmarshal(ans.Body, &parsed); err != nil {
