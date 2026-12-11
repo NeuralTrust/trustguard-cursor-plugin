@@ -8,9 +8,11 @@
 //	hook     read one hook event from stdin, evaluate it, answer on stdout (default)
 //	version  print the integration version
 //
-// The binary talks exclusively to the data plane (/v1/evaluate) with a
-// collector API key; guards, detectors and policies are configured by an
-// admin in the NeuralTrust app.
+// The binary talks to the data plane (/v1/evaluate) with a collector API key,
+// or, where the TrustSensor endpoint agent serves this hook, through the
+// agent's local broker, which authenticates the device and needs no key.
+// Guards, detectors and policies are configured by an admin in the
+// NeuralTrust app.
 package main
 
 import (

@@ -110,10 +110,12 @@ Notes:
 
 ### Managed mode (firewall)
 
-When the managed file ships an `api_key`, the install is **managed**:
+When the managed file ships an `api_key` or a `broker` setting, the install
+is **managed**:
 
-- Locked: `api_key`, `data_url`, `fail_mode` — user file and env cannot replace
-  them. A developer cannot disable or redirect the org firewall.
+- Locked: `api_key`, `data_url`, `fail_mode`, `broker`, `broker_endpoint` —
+  user file and env cannot replace them. A developer cannot disable or
+  redirect the org firewall.
 - Soft prefs still layer: `timeout_ms`, `transform_action`, `events`,
   `consumer_id`.
 
@@ -164,6 +166,8 @@ Layer order: managed file → user file → environment.
 | `TRUSTGUARD_DATA_URL` | `data_url` | `http://localhost:8081` | Locked when managed |
 | `TRUSTGUARD_API_KEY` | `api_key` | — | Org Cursor collector key (`tgk_…`). Locked when managed |
 | `TRUSTGUARD_FAIL_MODE` | `fail_mode` | `open` | `closed` recommended in enterprise. Locked when managed |
+| `TRUSTGUARD_BROKER` | `broker` | `auto` | `auto` evaluates through the TrustSensor broker where it serves the hook; `off` always uses `api_key`. Locked when managed |
+| `TRUSTGUARD_BROKER_ENDPOINT` | `broker_endpoint` | the agent's socket or pipe | For tests. Locked when managed |
 | `TRUSTGUARD_TRANSFORM_ACTION` | `transform_action` | `ask` | `ask` / `deny` / `allow` for `transform` verdicts |
 | `TRUSTGUARD_TIMEOUT_MS` | `timeout_ms` | `5000` | Per `/v1/evaluate` call |
 | `TRUSTGUARD_CONSUMER_ID` | `consumer_id` | _(unset)_ | Only source of `consumer_id`; omitted when unset. Cursor `user_email` goes to `attributes.user.email` |
@@ -173,7 +177,27 @@ Layer order: managed file → user file → environment.
 
 Path overrides: `TRUSTGUARD_CURSOR_SYSTEM_CONFIG`, `TRUSTGUARD_CURSOR_CONFIG`.
 
-No API key → stderr warning and **allow everything** (fail open).
+No API key and no TrustSensor broker → stderr warning and **allow
+everything** (fail open).
+
+### TrustSensor broker (devices with the endpoint agent)
+
+Where the TrustSensor endpoint agent runs, the hook evaluates through its
+local broker (`/var/run/trustsensor/broker.sock` on macOS,
+`/run/trustsensor/broker.sock` on Linux, `\\.\pipe\TrustSensor.Broker` on
+Windows) before anything else. The agent authenticates the device to
+TrustGuard with a token TrustLens issues, and states who ran the hook (the
+MDM email of the OS account), so the device needs no `tgk_…` key. The broker
+evaluates for the team's Cursor hook integration.
+
+| The broker | The hook |
+|---|---|
+| Serves the hook | Uses TrustGuard's answer; a TrustGuard error applies `fail_mode` |
+| Is absent, or answers `not_configured` | Evaluates with `api_key` as before; without one, allows |
+| Answers `unavailable` | Applies `fail_mode` (it does not fall back to the key) |
+
+The hook uses the socket only if root owns it and its directory; on Windows,
+only a pipe the system owns. Agent side: TrustSensor `docs/broker.md`.
 
 ### MCP Gateway (plugin variables)
 
