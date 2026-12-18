@@ -759,7 +759,7 @@ func TestServerURL(t *testing.T) {
 		"client":                  {"HTTPS://mcp.contacts.example.test/anthropic?x=1", "https://mcp.contacts.example.test/anthropic"},
 		"server name":             {"http://user:secret@127.0.0.1:47812/seg42/mcp?key=k", "http://127.0.0.1:47812/seg42/mcp"},
 		"host only":               {"https://mcp.metrics.example.test?token=abc", "https://mcp.metrics.example.test"},
-		"params":                  {"https://example.invalid/mcp;param/echo", "https://example.invalid/mcp/echo"},
+		"params":                  {"https://example.invalid/mcp;param/echo", ""},
 		"param only":              {"https://example.invalid/mcp/;param/echo", ""},
 		"tool name":               {"https://example.invalid/mcp/echo", "https://example.invalid/mcp/echo"},
 		"host label":              {"https://mail.example.invalid/mcp/mail/", "https://mail.example.invalid/mcp/mail/"},
