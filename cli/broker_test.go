@@ -17,7 +17,14 @@ import (
 // directory and records the requests.
 func fakeBroker(t *testing.T, answer string) (string, *[]brokerRequest) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "broker.sock")
+	// Not t.TempDir(): on macOS it lives under a long /var/folders path that
+	// overflows the 104-byte unix socket path limit.
+	dir, err := os.MkdirTemp("/tmp", "tg")
+	if err != nil {
+		t.Fatalf("temp dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "broker.sock")
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatalf("listen: %v", err)
