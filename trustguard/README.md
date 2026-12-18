@@ -15,6 +15,14 @@ An admin creates **one Cursor collector** (firewall) and **one MCP consumer**
 plugin variables (or OAuth). Developers do not need a NeuralTrust account for
 the firewall path.
 
+## TrustGuard compatibility
+
+Matching redacted catalog paths requires the first TrustGuard release with
+redacted path support or later. TrustGuard v1.13.1 and earlier predate this
+support. For self-hosted deployments, upgrade TrustGuard or its Helm chart
+before enabling this plugin update. Check the plugin release notes for the
+minimum compatible server and chart versions.
+
 ## Enterprise rollout
 
 ### 1. TrustGuard firewall (hooks)
@@ -77,8 +85,14 @@ enabled, it evaluates all tool calls.
 
 Cursor reports the server name and endpoint for remote MCP tools. When the
 reported URL exactly matches the named server in the user or workspace
-`.cursor/mcp.json`, the plugin sends it to TrustGuard as configured. Other
-reports use the available identifying URL components or the server name alone.
+`.cursor/mcp.json`, the plugin sends a sanitized endpoint to TrustGuard. It
+removes credentials, queries and fragments, lowercases the hostname, redacts
+sensitive path segments and limits the result to 500 bytes. Unverified
+addresses must also pass stricter path checks. If those checks withhold the URL,
+the plugin reports only the available connection name. A verified configured
+route that cannot be redacted safely sends `server_transport: "remote"`
+without a URL.
+Local stdio connections retain their transport label.
 
 Cursor supplies the current MCP destination in `beforeMCPExecution`. The plugin
 forwards the original arguments and hook-local call ID to Guard there. The paired

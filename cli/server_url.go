@@ -1,24 +1,18 @@
 package main
 
-import (
-	"net/url"
-	"strings"
-)
+import "strings"
 
 // serverURL returns an endpoint suitable for a connector cache or hook report.
 // names are independently reported connection and tool names.
 func serverURL(raw string, names ...string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Hostname() == "" {
+	u := parseServerURL(strings.TrimSpace(raw))
+	if u == nil {
 		return ""
 	}
-	switch u.Scheme {
-	case "http", "https", "ws", "wss":
-	default:
-		return ""
-	}
+	// Do not return or cache a partial route. Validate only complete endpoints.
 	path := u.EscapedPath()
-	if strings.Contains(path, "%") {
+	origin := serverOrigin(u)
+	if len(origin)+len(path) > maxServerURL {
 		return ""
 	}
 	segments := strings.Split(path, "/")
@@ -27,13 +21,11 @@ func serverURL(raw string, names ...string) string {
 		if segments[i] == "" && i == len(segments)-1 {
 			continue
 		}
-		segment, _, _ := strings.Cut(segments[i], ";")
-		if !identifyingSegment(segment, names, labels) {
+		if sensitivePathSegment(segments[i]) || !identifyingSegment(segments[i], names, labels) {
 			return ""
 		}
-		segments[i] = segment
 	}
-	return (&url.URL{Scheme: u.Scheme, Host: strings.ToLower(u.Host), Path: strings.Join(segments, "/")}).String()
+	return origin + path
 }
 
 func identifyingSegment(segment string, names, hostLabels []string) bool {

@@ -83,19 +83,20 @@ func TestPairedAndLegacyMCPRegistration(t *testing.T) {
 func TestBeforeMCPServerFields(t *testing.T) {
 	isolatedCursorHome(t)
 	for label, tc := range map[string]struct {
-		in    hookInput
-		url   string
-		stdio bool
+		in        hookInput
+		url       string
+		transport string
 	}{
-		"plain URL":                {in: hookInput{URL: "https://example.invalid/mcp;param/echo?x=marker#section"}, url: "https://example.invalid/mcp/echo"},
+		"plain URL":                {in: hookInput{URL: "https://example.invalid/mcp/echo?x=marker#section"}, url: "https://example.invalid/mcp/echo"},
+		"matrix parameter":         {in: hookInput{URL: "https://example.invalid/mcp;param/echo"}},
 		"unusable URL and command": {in: hookInput{URL: "https://example.invalid/mcp/opaque-marker", Command: "node app.js"}},
 		"disagreeing URLs":         {in: hookInput{MCPServerURL: "https://a.invalid/mcp", URL: "https://b.invalid/mcp"}},
 		"bare name":                {in: hookInput{Command: "demo"}},
 		"bare executable":          {in: hookInput{Command: "node"}},
-		"stdio":                    {in: hookInput{Command: "node app.js"}, stdio: true},
-		"remote stdio wrapper":     {in: hookInput{Command: "npx -y mcp-remote https://example.invalid"}, stdio: true},
-		"Windows executable":       {in: hookInput{Command: `C:\Tools\runner.exe`}, stdio: true},
-		"Unix executable":          {in: hookInput{Command: "/opt/tools/runner"}, stdio: true},
+		"stdio":                    {in: hookInput{Command: "node app.js"}, transport: "stdio"},
+		"remote stdio wrapper":     {in: hookInput{Command: "npx -y mcp-remote https://example.invalid"}, transport: "stdio"},
+		"Windows executable":       {in: hookInput{Command: `C:\Tools\runner.exe`}, transport: "stdio"},
+		"Unix executable":          {in: hookInput{Command: "/opt/tools/runner"}, transport: "stdio"},
 		"URL in command":           {in: hookInput{Command: "https://example.invalid/mcp"}},
 	} {
 		t.Run(label, func(t *testing.T) {
@@ -104,9 +105,9 @@ func TestBeforeMCPServerFields(t *testing.T) {
 			stampMCPServer(attrs, tc.in, "echo")
 			tool := attrs["tool"].(map[string]any)
 			gotURL, _ := tool["server_url"].(string)
-			transport, _ := tool["server_transport"].(string)
-			if tool["server"] != "demo" || gotURL != tc.url || (transport == "stdio") != tc.stdio {
-				t.Fatal("unexpected connection projection")
+			transport, present := tool["server_transport"]
+			if tool["server"] != "demo" || gotURL != tc.url || present != (tc.transport != "") || (present && transport != tc.transport) {
+				t.Fatalf("got %v, want server demo, URL %q and transport %q", tool, tc.url, tc.transport)
 			}
 		})
 	}
