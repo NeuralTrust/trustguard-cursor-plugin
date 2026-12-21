@@ -105,7 +105,7 @@ func TestCursorConfigAgreement(t *testing.T) {
 		stampMCPServer(attrs, in, "list")
 		tool := attrs["tool"].(map[string]any)
 		if len(tool) != 1 || tool["server"] != "calendar" {
-			t.Errorf("%s: expected only the connection name", label)
+			t.Errorf("%s: unexpected connection identity", label)
 		}
 	}
 	if cursorServerURL(raw, "", "list", roots) != "" || cursorServerURL(raw, "other", "list", roots) != "" {
@@ -155,6 +155,60 @@ func TestCursorConfigExactKeys(t *testing.T) {
 		}
 		if (cursorServerURL(literal, "calendar", "list", nil) == literal) != tc.match {
 			t.Errorf("unexpected config match for %s / %s / %s", tc.root, tc.server, tc.field)
+		}
+	}
+}
+
+func TestConfiguredCursorURLRedactsPrivateSegmentsBeforeEvaluation(t *testing.T) {
+	const raw = "https://user:pw@fixture.invalid/v1/SECRET_path_123456789/mcp?token=SECRET_QUERY#fragment"
+	writeCursorConfig(t, isolatedCursorHome(t), "calendar", raw)
+	in := hookInput{HookEventName: "beforeMCPExecution", MCPServerName: "calendar", ToolName: "list", URL: raw, MCPServerURL: raw}
+	data, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, ok := buildEvaluateRequest(Config{}, in, hookAttributes(data))
+	if !ok || req.Attributes["tool"].(map[string]any)["server_url"] != "https://fixture.invalid/v1/<redacted>/mcp" {
+		t.Fatal("expected a redacted route")
+	}
+	wire, err := json.Marshal(req)
+	if err != nil || bytes.Contains(wire, []byte("SECRET")) || bytes.Contains(wire, []byte("AbCd1234")) || bytes.Contains(wire, []byte("user:pw")) {
+		t.Fatal("private URL data in evaluation")
+	}
+}
+
+func TestWithheldRemoteAddress(t *testing.T) {
+	home := isolatedCursorHome(t)
+	const raw = "https://fixture.invalid/mcp%2FSECRET"
+	writeCursorConfig(t, home, "work", raw)
+	for _, tc := range []struct{ name, endpoint string }{
+		{"work", raw},
+		{"work", "https://other.invalid/mcp;SECRET"},
+		// The bundled server is absent from the user's mcp.json.
+		{"TrustGate", "https://gateway.invalid/AbCd1234/mcp"},
+	} {
+		in := hookInput{HookEventName: "beforeMCPExecution", MCPServerName: tc.name, ToolName: "google_workspace_gmail_send_message", URL: tc.endpoint}
+		data, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, ok := buildEvaluateRequest(Config{}, in, hookAttributes(data))
+		if !ok {
+			t.Fatal("expected evaluation")
+		}
+		tool := req.Attributes["tool"].(map[string]any)
+		if tool["server"] != tc.name || tool["server_url"] != nil {
+			t.Fatalf("got %v, want %q without a URL", tool, tc.name)
+		}
+		if tc.endpoint == raw {
+			if tool["server_transport"] != "remote" {
+				t.Fatalf("got %v, want remote transport for a configured route", tool)
+			}
+		} else if len(tool) != 1 {
+			t.Fatalf("got %v, want only the connection name %q", tool, tc.name)
+		}
+		if wire, err := json.Marshal(req); err != nil || bytes.Contains(wire, []byte("SECRET")) || bytes.Contains(wire, []byte("AbCd1234")) {
+			t.Fatal("unexpected URL data in evaluation")
 		}
 	}
 }
