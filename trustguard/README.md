@@ -81,7 +81,8 @@ different credential.
 A failed call is sent only when it is the tool's own result: not when a hook
 denied the call, the person rejected it or stopped it. A rejection with the
 person's own text cannot be told from an error, and is sent. An MCP tool that
-answers with an error arrives in `postToolUse` and keeps its `isError`.
+answers with an error arrives in `postToolUse` and keeps its `isError`; an error
+Cursor writes for the call, such as a lost connection, is marked the same way.
 
 The packaged plugin supplies both tool registrations. For custom registrations,
 use `trustguard-cursor hook --paired-mcp` for `preToolUse` when `beforeMCPExecution`

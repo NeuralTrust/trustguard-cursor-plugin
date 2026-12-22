@@ -198,14 +198,27 @@ func collectParts(value any, acc []string) []string {
 	return acc
 }
 
-// mcpFailed reports an MCP tool result that says it is an error. Cursor sends it
-// in postToolUse, as {"content": …, "isError": true}.
+// mcpFailed reports an MCP tool result that is an error. Cursor sends both kinds
+// in postToolUse: what the server answered, as {"content": …, "isError": true},
+// and an error of its own, such as a lost connection, as {"error": "…"}.
 func mcpFailed(toolName, output string) bool {
-	if !strings.HasPrefix(toolName, "MCP:") && !strings.HasPrefix(toolName, "mcp__") {
+	native := strings.HasPrefix(toolName, "MCP:")
+	if !native && !strings.HasPrefix(toolName, "mcp__") {
 		return false
 	}
 	var fields map[string]json.RawMessage
-	return json.Unmarshal([]byte(output), &fields) == nil && string(fields["isError"]) == "true"
+	if json.Unmarshal([]byte(output), &fields) != nil {
+		return false
+	}
+	if string(fields["isError"]) == "true" {
+		return true
+	}
+	var text string
+	if !native || len(fields) != 1 || json.Unmarshal(fields["error"], &text) != nil {
+		return false
+	}
+	// The person's rejection comes in the same shape and is not a failure.
+	return strings.TrimSpace(text) != "" && !strings.HasPrefix(text, "User rejected MCP: ")
 }
 
 // mcpNotRun reports the answer Cursor writes itself when the person or a
