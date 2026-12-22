@@ -488,6 +488,9 @@ func hookAttributes(raw json.RawMessage) map[string]any {
 	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
 		return map[string]any{}
 	}
+	if id, ok := m["tool_use_id"].(string); ok {
+		m["tool_use_id"] = toolUseID(id)
+	}
 	if m["hook_event_name"] == "beforeMCPExecution" {
 		attrs := make(map[string]any)
 		for _, key := range []string{"hook_event_name", "tool_name", "mcp_server_name", "tool_use_id", "conversation_id", "generation_id", "model"} {
@@ -508,6 +511,14 @@ func hookAttributes(raw json.RawMessage) map[string]any {
 		delete(m, field)
 	}
 	return m
+}
+
+// toolUseID is the call id in a tool_use_id. For some tools (Read and Task in
+// Cursor CLI 2026.12.15) Cursor joins the model's call id and its output item
+// id with a line break, and TrustGuard takes no id with one.
+func toolUseID(raw string) string {
+	id, _, _ := strings.Cut(strings.TrimSpace(raw), "\n")
+	return strings.TrimSpace(id)
 }
 
 // mcpCallName is the JSON-RPC tools/call name. Hosts expose MCP tools to hooks
