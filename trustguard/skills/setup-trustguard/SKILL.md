@@ -92,9 +92,9 @@ Expected: `{"permission":"deny",...}` with user message
 Tell the user that hooks activate for new agent conversations, and that
 verdicts follow the TrustGuard policy: `block` → denied, PII/secrets
 (`transform`) → allowed with a warning unless `transform_action` is `deny`,
-`report` → allowed with a notice to the person, never to the model. A finding on
-`postToolUse` cannot undo a tool that already ran; it is injected as context
-flagging the result as untrusted.
+`report` → allowed, with a notice meant for the person and never for the model. A
+finding on `postToolUse` cannot undo a tool that already ran; it is injected as
+context flagging the result as untrusted.
 Attribution sends the Cursor `user_email` as `attributes.user.email` when Cursor
 provides it; `consumer_id` is sent only when `consumer_id` /
 `TRUSTGUARD_CONSUMER_ID` is set.

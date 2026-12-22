@@ -41,8 +41,9 @@ Attribution sends the Cursor account email as `attributes.user.email`. The
 collector already identifies the source. `consumer_id` is only sent when set
 via `TRUSTGUARD_CONSUMER_ID` or `consumer_id` in config.
 
-`attributes.cursor` carries the event's own fields, without the content the
-payload already has. The plugin adds two:
+`attributes.cursor` carries the event's own fields, without its content or the
+MCP server address. For `beforeMCPExecution` it carries only the tool, the
+server name, the model and the ids. The plugin adds two:
 
 | Attribute | Value |
 |---|---|
@@ -78,8 +79,9 @@ different credential.
 | `postToolUseFailure` | After a tool fails, such as a command with a non-zero exit code | Error text, marked `isError` (`mcp` / output) |
 
 A failed call is sent only when it is the tool's own result: not when a hook
-denied the call, the person rejected it or stopped it. An MCP tool that answers
-with an error arrives in `postToolUse` and keeps its `isError`.
+denied the call, the person rejected it or stopped it. A rejection with the
+person's own text cannot be told from an error, and is sent. An MCP tool that
+answers with an error arrives in `postToolUse` and keeps its `isError`.
 
 The packaged plugin supplies both tool registrations. For custom registrations,
 use `trustguard-cursor hook --paired-mcp` for `preToolUse` when `beforeMCPExecution`
@@ -107,13 +109,14 @@ runs the same Rate Limit Control, both checks can count.
 | `block` | Dropped — `TrustGuard blocked this action` | Denied | Context injected: treat result as untrusted |
 | `ask` | Submitted with warning (no confirmation UI) | `permission: "ask"` | Allowed — must not revoke an already-approved tool |
 | `transform` | Submitted with warning (or dropped if `transform_action=deny`) | `permission: "ask"` by default (or denied if `transform_action=deny`) | Context injected when configured to deny/ask |
-| `report` | Allowed, optional notice to the person | Allowed, optional notice to the person | No-op |
+| `report` | Allowed, optional notice for the person | Allowed, optional notice for the person | No-op |
 | `allow` / `skip` | Allowed | Allowed | No-op |
 
 Notes:
 
 - `report` (Monitor) tells the model nothing. The notice goes in `user_message`,
-  which Cursor shows to the person; `"report_notice": false` turns it off.
+  which is for the person; Cursor CLI 2026.12.15 does not show it on an allowed
+  call. `"report_notice": false` turns it off.
 - Cursor has no confirmation UI for prompts. A gate `ask` on
   `beforeSubmitPrompt` still submits, with a warning.
 - `preToolUse` now emits `permission: "ask"` for gate `ask` and for
