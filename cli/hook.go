@@ -202,7 +202,7 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 		return base, true
 
 	case "postToolUse":
-		if strings.TrimSpace(in.ToolOutput) == "" {
+		if strings.TrimSpace(in.ToolOutput) == "" || mcpNotRun(in.ToolName, in.ToolOutput) {
 			return base, false
 		}
 		// A tool result is model-bound external context — file contents, MCP
@@ -251,8 +251,17 @@ func textContent(text string) []any {
 // also sends the event for a call that a hook denied, that the person rejected
 // or that they stopped. A rejection with its own text looks like any other error.
 func toolFailed(in hookInput) bool {
-	return !in.IsInterrupt && in.FailureType != "permission_denied" &&
-		strings.TrimSpace(in.ErrorMessage) != "Command rejected"
+	if in.IsInterrupt || in.FailureType == "permission_denied" {
+		return false
+	}
+	// The texts Cursor CLI 2026.12.15 uses for a rejection without a reason. Only
+	// the whole text counts: a tool must not skip the check by quoting one.
+	switch strings.TrimSpace(in.ErrorMessage) {
+	case "Command rejected", "BackgroundShell rejected", "Delete rejected", "Diagnostics rejected",
+		"Ls rejected", "Read rejected", "ListMcpResources rejected", "ReadMcpResource rejected":
+		return false
+	}
+	return true
 }
 
 // shellCommand returns the command line of a Shell tool call, and "" for every

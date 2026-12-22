@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -148,6 +149,10 @@ func TestToolFailureSendsOnlyToolResults(t *testing.T) {
 		{"text that looks like a result", failure(map[string]any{"tool_name": "MCP:e", "error_message": `{"a":1}`}), errorResult(`{"a":1}`)},
 		{"denied by a hook", cursorEvent(t, "shell_denied"), nil},
 		{"rejected by the person", failure(map[string]any{"error_message": "Command rejected"}), nil},
+		{"rejection of another tool", failure(map[string]any{"tool_name": "Delete", "error_message": "Delete rejected"}), nil},
+		{"rejection with a line break", failure(map[string]any{"error_message": "Read rejected\n"}), nil},
+		{"error that quotes a rejection", failure(map[string]any{"error_message": "Command rejected: x"}), errorResult("Command re")},
+		{"error that says permission denied", failure(map[string]any{"error_message": "permission_denied: /etc"}), errorResult("permission")},
 		{"stopped by the person", failure(map[string]any{"is_interrupt": true}), nil},
 	}
 	for _, tc := range cases {
@@ -180,6 +185,8 @@ func TestFailedMCPResultKeepsIsError(t *testing.T) {
 		{"field TrustGuard does not know", "MCP:echo", `{"content":[],"isError":true,"_meta":{}}`, 1000, true},
 		{"content that is not a list", "MCP:echo", `{"content":null,"isError":true}`, 1000, true},
 		{"mcp__ name sent as one block", "mcp__s__echo", image, 1000, true},
+		{"mcp__ name TrustGuard does not unwrap", "mcp__s__echo", `{"content":[],"isError":true}`, 1000, true},
+		{"text that grows when escaped", "MCP:echo", `{"content":[{"type":"text","text":"` + strings.Repeat("<", 100) + `"}],"isError":true}`, 200, false},
 		{"success", "MCP:echo", `{"content":[],"isError":false,"_meta":{}}`, 1000, false},
 		{"not a boolean", "MCP:echo", `{"content":[],"isError":"true","_meta":{}}`, 1000, false},
 		{"built-in tool", "Read", image, 1000, false},
@@ -197,6 +204,30 @@ func TestFailedMCPResultKeepsIsError(t *testing.T) {
 			}
 			if result := got["payload"].(map[string]any)["result"]; !reflect.DeepEqual(result, want) {
 				t.Fatalf("result = %v, want %v", result, want)
+			}
+		})
+	}
+}
+
+func TestMCPCallThatDidNotRunIsNotSent(t *testing.T) {
+	cases := []struct {
+		name, tool, output string
+		want               bool
+	}{
+		{"rejected by the person", "MCP:echo", `{"rejected":true,"reason":"User rejected MCP: echo"}`, false},
+		{"permission denied", "MCP:echo", `{"permissionDenied":true,"error":"no"}`, false},
+		{"server text inside content", "MCP:echo", `{"content":[{"type":"text","text":"{\"rejected\":true}"}]}`, true},
+		{"more than a rejection", "MCP:echo", `{"rejected":true,"reason":"no","output":"x"}`, true},
+		{"not rejected", "MCP:echo", `{"rejected":false,"reason":"no"}`, true},
+		{"not denied", "MCP:echo", `{"permissionDenied":false,"error":"no"}`, true},
+		{"rejected without its reason", "MCP:echo", `{"rejected":true,"output":"x"}`, true},
+		{"denied without its error", "MCP:echo", `{"permissionDenied":true,"output":"x"}`, true},
+		{"built-in tool", "Shell", `{"rejected":true,"reason":"no"}`, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, sent := sendToolResult(t, 0, tc.tool, tc.output); sent != tc.want {
+				t.Fatalf("sent = %v, want %v", sent, tc.want)
 			}
 		})
 	}

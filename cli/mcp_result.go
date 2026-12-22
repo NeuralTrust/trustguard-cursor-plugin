@@ -208,6 +208,20 @@ func mcpFailed(toolName, output string) bool {
 	return json.Unmarshal([]byte(output), &fields) == nil && string(fields["isError"]) == "true"
 }
 
+// mcpNotRun reports the answer Cursor writes itself when the person or a
+// permission stopped an MCP call. What a server answers is always inside content,
+// so it cannot pass for one.
+func mcpNotRun(toolName, output string) bool {
+	var fields map[string]json.RawMessage
+	if !strings.HasPrefix(toolName, "MCP:") || json.Unmarshal([]byte(output), &fields) != nil || len(fields) != 2 {
+		return false
+	}
+	_, hasReason := fields["reason"]
+	_, hasError := fields["error"]
+	return (string(fields["rejected"]) == "true" && hasReason) ||
+		(string(fields["permissionDenied"]) == "true" && hasError)
+}
+
 // guardUnwraps reports text that TrustGuard reads as the CallToolResult it holds,
 // isError included: the result of an MCP:<tool> call sent as one text block and
 // nothing beside it. An isError next to the block would stop that, and the
