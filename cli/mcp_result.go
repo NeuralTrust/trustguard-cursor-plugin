@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -195,4 +196,37 @@ func collectParts(value any, acc []string) []string {
 		acc = append(acc, v.String())
 	}
 	return acc
+}
+
+// mcpFailed reports an MCP tool result that says it is an error. Cursor sends it
+// in postToolUse, as {"content": …, "isError": true}.
+func mcpFailed(toolName, output string) bool {
+	if !strings.HasPrefix(toolName, "MCP:") && !strings.HasPrefix(toolName, "mcp__") {
+		return false
+	}
+	var fields map[string]json.RawMessage
+	return json.Unmarshal([]byte(output), &fields) == nil && string(fields["isError"]) == "true"
+}
+
+// guardUnwraps reports text that TrustGuard reads as the CallToolResult it holds,
+// isError included: the result of an MCP:<tool> call sent as one text block and
+// nothing beside it. An isError next to the block would stop that, and the
+// detectors would score the JSON instead of its text.
+func guardUnwraps(toolName, text string) bool {
+	var fields map[string]json.RawMessage
+	if !strings.HasPrefix(toolName, "MCP:") || json.Unmarshal([]byte(text), &fields) != nil {
+		return false
+	}
+	for key, value := range fields {
+		switch key {
+		case "structuredContent", "isError":
+		case "content":
+			if _, ok := textBlocks(value, math.MaxInt); !ok {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }

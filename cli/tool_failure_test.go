@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -82,5 +85,119 @@ func TestToolFailureIsRegisteredLikeToolResults(t *testing.T) {
 	failure, result := manifest.Hooks["postToolUseFailure"], manifest.Hooks["postToolUse"]
 	if len(failure) != 1 || len(result) != 1 || failure[0] != result[0] {
 		t.Fatalf("postToolUseFailure = %+v, want the same hook as postToolUse %+v", failure, result)
+	}
+}
+
+func evaluatedResult(t *testing.T, cfg Config, captured *map[string]any, event json.RawMessage) map[string]any {
+	t.Helper()
+	if err := runHook(bytes.NewReader(event), io.Discard, cfg); err != nil {
+		t.Fatalf("runHook: %v", err)
+	}
+	payload, _ := (*captured)["payload"].(map[string]any)
+	result, _ := payload["result"].(map[string]any)
+	return result
+}
+
+func errorResult(text string) map[string]any {
+	return map[string]any{
+		"content": []any{map[string]any{"type": "text", "text": text}},
+		"isError": true,
+	}
+}
+
+func TestToolFailureIsEvaluatedAsAnErrorResult(t *testing.T) {
+	srv, captured := stubGuard(t, EvaluateResponse{Status: "allow"})
+	got := evaluatedResult(t, testConfig(srv.URL), captured, cursorEvent(t, "shell_failed"))
+	if want := errorResult("Command failed with exit code 1"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("result = %v, want %v", got, want)
+	}
+	req := *captured
+	if req["direction"] != "output" || req["protocol"] != "mcp" || req["session_id"] != "00000000-0000-4000-8000-000000000001" {
+		t.Fatalf("request = %v, want an mcp output of the call's session", req)
+	}
+	if tool := hookAttr(t, captured, "tool"); tool["name"] != "Shell" {
+		t.Fatalf("attributes.tool = %v, want Shell", tool)
+	}
+	cursor := hookAttr(t, captured, "cursor")
+	if cursor["hook_event_name"] != "postToolUseFailure" || cursor["tool_use_id"] != "00000000-0000-4000-8000-000000000002" {
+		t.Fatalf("attributes.cursor = %v, want the native event and the call's id", cursor)
+	}
+}
+
+func TestToolFailureSendsOnlyToolResults(t *testing.T) {
+	failure := func(fields map[string]any) json.RawMessage {
+		in := map[string]any{"hook_event_name": "postToolUseFailure", "tool_name": "Shell", "failure_type": "error", "error_message": "boom", "is_interrupt": false}
+		for k, v := range fields {
+			in[k] = v
+		}
+		raw, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	cases := []struct {
+		name  string
+		event json.RawMessage
+		want  map[string]any
+	}{
+		{"error", failure(nil), errorResult("boom")},
+		{"timeout", failure(map[string]any{"failure_type": "timeout"}), errorResult("boom")},
+		{"error without text", failure(map[string]any{"error_message": ""}), errorResult("")},
+		{"text cut at a rune", failure(map[string]any{"error_message": "123456789ñ"}), errorResult("123456789")},
+		{"text that looks like a result", failure(map[string]any{"tool_name": "MCP:e", "error_message": `{"a":1}`}), errorResult(`{"a":1}`)},
+		{"denied by a hook", cursorEvent(t, "shell_denied"), nil},
+		{"rejected by the person", failure(map[string]any{"error_message": "Command rejected"}), nil},
+		{"stopped by the person", failure(map[string]any{"is_interrupt": true}), nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, captured := stubGuard(t, EvaluateResponse{Status: "allow"})
+			cfg := testConfig(srv.URL)
+			cfg.MaxContentBytes = 10
+			got := evaluatedResult(t, cfg, captured, tc.event)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("result = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// Only the raw text or an isError beside it may carry the failure: TrustGuard
+// unwraps an MCP:<tool> result only when nothing is next to its text block.
+func TestFailedMCPResultKeepsIsError(t *testing.T) {
+	const plain = `{"content":[{"type":"text","text":"no"}],"isError":true}`
+	const image = `{"content":[{"type":"image","data":"AA==","mimeType":"image/png"}],"isError":true}`
+	cases := []struct {
+		name, tool, output string
+		maxBytes           int
+		wantBeside         bool
+	}{
+		{"TrustGuard unwraps it", "MCP:echo", plain, 1000, false},
+		{"only structured content", "MCP:echo", `{"structuredContent":{"a":1},"isError":true}`, 1000, false},
+		{"cut by size", "MCP:echo", plain, 20, true},
+		{"image block", "MCP:echo", image, 1000, true},
+		{"field TrustGuard does not know", "MCP:echo", `{"content":[],"isError":true,"_meta":{}}`, 1000, true},
+		{"content that is not a list", "MCP:echo", `{"content":null,"isError":true}`, 1000, true},
+		{"mcp__ name sent as one block", "mcp__s__echo", image, 1000, true},
+		{"success", "MCP:echo", `{"content":[],"isError":false,"_meta":{}}`, 1000, false},
+		{"not a boolean", "MCP:echo", `{"content":[],"isError":"true","_meta":{}}`, 1000, false},
+		{"built-in tool", "Read", image, 1000, false},
+		{"not JSON", "MCP:echo", `isError true`, 1000, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, sent := sendToolResult(t, tc.maxBytes, tc.tool, tc.output)
+			if !sent {
+				t.Fatal("expected an evaluated result")
+			}
+			want := map[string]any{"content": []any{map[string]any{"type": "text", "text": clip(tc.output, tc.maxBytes)}}}
+			if tc.wantBeside {
+				want["isError"] = true
+			}
+			if result := got["payload"].(map[string]any)["result"]; !reflect.DeepEqual(result, want) {
+				t.Fatalf("result = %v, want %v", result, want)
+			}
+		})
 	}
 }

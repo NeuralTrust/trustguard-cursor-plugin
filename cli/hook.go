@@ -36,6 +36,12 @@ type hookInput struct {
 	// postToolUse — the tool result, JSON-stringified by Cursor.
 	ToolOutput string `json:"tool_output"`
 
+	// postToolUseFailure — the error, why the call failed, and whether the person
+	// stopped it.
+	ErrorMessage string `json:"error_message"`
+	FailureType  string `json:"failure_type"`
+	IsInterrupt  bool   `json:"is_interrupt"`
+
 	// beforeMCPExecution — the server the MCP call goes to: url (and its alias
 	// mcp_server_url) for an HTTP/SSE server, command for a stdio one.
 	MCPServerName string `json:"mcp_server_name"`
@@ -202,22 +208,51 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 		// A tool result is model-bound external context — file contents, MCP
 		// responses, command output — so it is scored as an MCP tool result
 		// (direction=output) where indirect_prompt_injection and DLP apply.
-		content := []any{map[string]any{"type": "text", "text": clip(in.ToolOutput, cfg.MaxContentBytes)}}
+		text := clip(in.ToolOutput, cfg.MaxContentBytes)
+		content := textContent(text)
 		result := map[string]any{"content": content}
 		if full, ok := mcpResult(in.ToolName, json.RawMessage(in.ToolOutput), cfg.MaxContentBytes, content); ok {
 			result = full
+		} else if mcpFailed(in.ToolName, in.ToolOutput) && !guardUnwraps(in.ToolName, text) {
+			result["isError"] = true
 		}
-		base.Direction = "output"
-		base.Protocol = "mcp"
-		base.Payload = map[string]any{
-			"jsonrpc": "2.0",
-			"id":      1,
-			"result":  result,
+		return toolResultRequest(base, in.ToolName, result), true
+
+	case "postToolUseFailure":
+		if !toolFailed(in) {
+			return base, false
 		}
-		stampToolName(base.Attributes, mcpCallName(in.ToolName))
-		return base, true
+		return toolResultRequest(base, in.ToolName, map[string]any{
+			"content": textContent(clip(in.ErrorMessage, cfg.MaxContentBytes)),
+			"isError": true,
+		}), true
 	}
 	return base, false
+}
+
+// toolResultRequest completes base as the check of a tool's result.
+func toolResultRequest(base EvaluateRequest, toolName string, result map[string]any) EvaluateRequest {
+	base.Direction = "output"
+	base.Protocol = "mcp"
+	base.Payload = map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"result":  result,
+	}
+	stampToolName(base.Attributes, mcpCallName(toolName))
+	return base
+}
+
+func textContent(text string) []any {
+	return []any{map[string]any{"type": "text", "text": text}}
+}
+
+// toolFailed reports a postToolUseFailure that is the tool's own result. Cursor
+// also sends the event for a call that a hook denied, that the person rejected
+// or that they stopped. A rejection with its own text looks like any other error.
+func toolFailed(in hookInput) bool {
+	return !in.IsInterrupt && in.FailureType != "permission_denied" &&
+		strings.TrimSpace(in.ErrorMessage) != "Command rejected"
 }
 
 // shellCommand returns the command line of a Shell tool call, and "" for every

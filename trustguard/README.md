@@ -7,7 +7,7 @@
 
 | Surface | When it runs | Backend |
 |---|---|---|
-| Hooks (`beforeSubmitPrompt`, `preToolUse`, `beforeMCPExecution`, `postToolUse`) | Every agent turn / tool | TrustGuard `POST /v1/evaluate` |
+| Hooks (`beforeSubmitPrompt`, `preToolUse`, `beforeMCPExecution`, `postToolUse`, `postToolUseFailure`) | Every agent turn / tool | TrustGuard `POST /v1/evaluate` |
 | MCP server **TrustGate** | When the agent uses MCP tools | TrustGate MCP plane `…/{consumer}/mcp` |
 
 An admin creates **one Cursor collector** (firewall) and **one MCP consumer**
@@ -75,6 +75,11 @@ different credential.
 | `preToolUse` | Before a built-in tool runs | Shell command (`all`) or tool call (`mcp` / input) |
 | `beforeMCPExecution` | Before an MCP tool runs | Tool call and available server identity (`mcp` / input) |
 | `postToolUse` | After a tool returns | Tool output (`mcp` / output) |
+| `postToolUseFailure` | After a tool fails, such as a command with a non-zero exit code | Error text, marked `isError` (`mcp` / output) |
+
+A failed call is sent only when it is the tool's own result: not when a hook
+denied the call, the person rejected it or stopped it. An MCP tool that answers
+with an error arrives in `postToolUse` and keeps its `isError`.
 
 The packaged plugin supplies both tool registrations. For custom registrations,
 use `trustguard-cursor hook --paired-mcp` for `preToolUse` when `beforeMCPExecution`
@@ -97,7 +102,7 @@ runs the same Rate Limit Control, both checks can count.
 
 ### Verdicts
 
-| TrustGuard status | Prompt (`beforeSubmitPrompt`) | Tool call (`preToolUse` or `beforeMCPExecution`) | Tool result (`postToolUse`) |
+| TrustGuard status | Prompt (`beforeSubmitPrompt`) | Tool call (`preToolUse` or `beforeMCPExecution`) | Tool result (`postToolUse`, `postToolUseFailure`) |
 |---|---|---|---|
 | `block` | Dropped — `TrustGuard blocked this action` | Denied | Context injected: treat result as untrusted |
 | `ask` | Submitted with warning (no confirmation UI) | `permission: "ask"` | Allowed — must not revoke an already-approved tool |
@@ -184,9 +189,9 @@ Layer order: managed file → user file → environment.
 | `TRUSTGUARD_TRANSFORM_ACTION` | `transform_action` | `ask` | `ask` / `deny` / `allow` for `transform` verdicts |
 | `TRUSTGUARD_TIMEOUT_MS` | `timeout_ms` | `5000` | Per `/v1/evaluate` call |
 | `TRUSTGUARD_CONSUMER_ID` | `consumer_id` | _(unset)_ | Only source of `consumer_id`; omitted when unset. Cursor `user_email` goes to `attributes.user.email` |
-| — | `max_content_bytes` | `262144` | Clip size for tool output sent to the guard |
+| — | `max_content_bytes` | `262144` | Clip size for tool output and errors sent to the guard |
 | — | `report_notice` | `true` | Surface report-only findings to the user |
-| — | `events` | all on | e.g. `{"postToolUse": false}` |
+| — | `events` | all on | e.g. `{"postToolUse": false}`. `postToolUseFailure` follows `postToolUse` unless set |
 
 Path overrides: `TRUSTGUARD_CURSOR_SYSTEM_CONFIG`, `TRUSTGUARD_CURSOR_CONFIG`.
 
@@ -230,7 +235,7 @@ trustguard/
 ├── mcp.json                     # TrustGate remote MCP entry (${…} placeholders)
 ├── assets/logo.svg
 ├── hooks/
-│   ├── hooks.json               # beforeSubmitPrompt, preToolUse, beforeMCPExecution, postToolUse
+│   ├── hooks.json               # beforeSubmitPrompt, preToolUse, beforeMCPExecution, postToolUse, postToolUseFailure
 │   ├── trustguard-hook.sh       # macOS / Linux (+ Git Bash)
 │   ├── trustguard-hook.cmd      # Windows entry
 │   └── trustguard-hook.ps1      # Windows bootstrap
