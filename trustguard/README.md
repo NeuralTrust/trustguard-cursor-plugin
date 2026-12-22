@@ -237,7 +237,8 @@ make install-local  # copy into ~/.cursor/plugins/local/trustguard
                     # (Cursor rejects symlinks that point outside that tree)
 ```
 
-Binary source: [`../cli/`](../cli/). Every push to `main` auto-releases: bumps
-the patch version, publishes the six platform binaries, and pins `VERSION` +
-SHA-256 into both bootstraps (plus `plugin.json`). See the root README for
-skip flags and branch-protection notes.
+Branch from `main` and target `main` with your pull request. The Dev workflow
+replaces `dev` with each verified pilot build. Stable releases ship through
+a separate `release/vX.Y.Z` pull request. See the
+[branching and release guide](https://github.com/NeuralTrust/trustguard-cursor-plugin#branching-strategy)
+for build verification and rollback.
