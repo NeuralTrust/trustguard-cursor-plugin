@@ -237,8 +237,14 @@ func (c *Config) eventEnabled(name string) bool {
 		return true
 	}
 	enabled, found := c.Events[name]
-	if !found && name == "beforeMCPExecution" {
-		enabled, found = c.Events["preToolUse"]
+	if !found {
+		// An event split from another follows it unless configured itself.
+		switch name {
+		case "beforeMCPExecution":
+			enabled, found = c.Events["preToolUse"]
+		case "postToolUseFailure":
+			enabled, found = c.Events["postToolUse"]
+		}
 	}
 	return !found || enabled
 }

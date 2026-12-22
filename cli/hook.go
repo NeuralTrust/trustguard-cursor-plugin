@@ -365,7 +365,8 @@ func allowOutput(in hookInput) hookOutput {
 
 // toHookOutput adapts a verdict to the event's response contract, which
 // differs per event: beforeSubmitPrompt answers {continue}, preToolUse answers
-// {permission}, postToolUse can only annotate the transcript.
+// {permission}, postToolUse and postToolUseFailure can only annotate the
+// transcript.
 func toHookOutput(in hookInput, v verdict) hookOutput {
 	out := hookOutput{
 		UserMessage:  v.userMessage,
@@ -380,7 +381,7 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 		allowed := v.permission != permissionDeny
 		out.Continue = &allowed
 
-	case "postToolUse":
+	case "postToolUse", "postToolUseFailure":
 		// The tool already ran and this event cannot revoke it. Detector
 		// findings (block, or transform mapped to ask) become untrusted
 		// context. A gate ask on output must not pretend the result was denied.
@@ -474,10 +475,12 @@ func stampPluginInfo(attrs map[string]any, cfg Config) {
 }
 
 // hookContentFields are the stdin fields that hold what an event is evaluated
-// on: the prompt, the tool's arguments (under either spelling), the tool's output. The payload already carries them, the output clipped to
-// MaxContentBytes. A second copy under attributes.cursor would be stored as
-// sent, unclipped, and no detector reads attributes, so DLP would never mask it.
-var hookContentFields = []string{"prompt", "tool_input", "arguments", "tool_output"}
+// on: the prompt, the tool's arguments (under either spelling), the tool's
+// output, or its error, which for a Shell command can be the whole output. They
+// belong in the payload, output clipped to MaxContentBytes. A second copy under
+// attributes.cursor would be stored as sent, unclipped, and no detector reads
+// attributes, so DLP would never mask it.
+var hookContentFields = []string{"prompt", "tool_input", "arguments", "tool_output", "error_message"}
 
 // hookServerFields are represented separately from native hook metadata.
 var hookServerFields = []string{"url", "mcp_server_url", "command"}
