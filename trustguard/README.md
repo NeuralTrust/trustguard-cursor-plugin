@@ -42,8 +42,8 @@ collector already identifies the source. `consumer_id` is only sent when set
 via `TRUSTGUARD_CONSUMER_ID` or `consumer_id` in config.
 
 `attributes.cursor` carries the event's own fields, without its content or the
-MCP server address. For `beforeMCPExecution` it carries only the tool, the
-server name, the model and the ids. The plugin adds two:
+MCP server address. For `beforeMCPExecution` it carries only the event
+name, the tool, the server name, the model and the ids. The plugin adds two:
 
 | Attribute | Value |
 |---|---|
@@ -79,10 +79,12 @@ different credential.
 | `postToolUseFailure` | After a tool fails, such as a command with a non-zero exit code | Error text, marked `isError` (`mcp` / output) |
 
 A failed call is sent only when it is the tool's own result: not when a hook
-denied the call, the person rejected it or stopped it. A rejection with the
-person's own text cannot be told from an error, and is sent. An MCP tool that
-answers with an error arrives in `postToolUse` and keeps its `isError`; an error
-Cursor writes for the call, such as a lost connection, is marked the same way.
+denied the call, the person rejected it or stopped it. Cursor gives a refusal the
+same shape as an error, so one with a variable text is sent: the person's own
+words, an admin rule, or another hook that failed with `failClosed`. An MCP tool
+that answers with an error arrives in `postToolUse` and keeps its `isError`; an
+error Cursor writes for the call, such as a lost connection, is marked the same
+way.
 
 The packaged plugin supplies both tool registrations. For custom registrations,
 use `trustguard-cursor hook --paired-mcp` for `preToolUse` when `beforeMCPExecution`
