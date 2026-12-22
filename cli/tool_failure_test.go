@@ -151,13 +151,18 @@ func TestToolFailureSendsOnlyToolResults(t *testing.T) {
 		{"rejection with a line break", failure(map[string]any{"error_message": "Read rejected\n"}), nil},
 		{"error that quotes a rejection", failure(map[string]any{"error_message": "Command rejected: x"}), errorResult("Command re")},
 		{"error that says permission denied", failure(map[string]any{"error_message": "permission_denied: /etc"}), errorResult("permission")},
+		{"rejected Write", failure(map[string]any{"tool_name": "Write", "error_message": "Unknown error"}), nil},
+		{"unknown error of another tool", failure(map[string]any{"error_message": "Unknown error"}), errorResult("Unknown er")},
+		{"other error of Write", failure(map[string]any{"tool_name": "Write"}), errorResult("boom")},
 		{"stopped by the person", failure(map[string]any{"is_interrupt": true}), nil},
 	}
 	for _, text := range []string{
 		"Command rejected", "BackgroundShell rejected", "Delete rejected", "Diagnostics rejected",
 		"Ls rejected", "Read rejected", "ListMcpResources rejected", "ReadMcpResource rejected",
-		"User rejected", "User Rejected", "Cancelled", "cleared", "Command is not allowed",
+		"User rejected", "User Rejected", "Cancelled", "cleared", "Unknown response", "Command is not allowed",
 		"User rejected MCP resource fetch", "User rejected MCP resource fetch - User rejected",
+		"User rejected MCP resource fetch - Cancelled", "User rejected MCP resource fetch - cleared",
+		"User rejected MCP resource fetch - Unknown response",
 	} {
 		cases = append(cases, struct {
 			name  string
@@ -247,6 +252,22 @@ func TestMCPCallThatDidNotRunIsNotSent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, sent := sendToolResult(t, 0, tc.tool, tc.output); sent != tc.want {
 				t.Fatalf("sent = %v, want %v", sent, tc.want)
+			}
+		})
+	}
+}
+
+func TestToolResultNamesTheMCPTool(t *testing.T) {
+	for event, in := range map[string]map[string]any{
+		"postToolUse":        {"tool_output": "ok"},
+		"postToolUseFailure": {"error_message": "boom", "failure_type": "error"},
+	} {
+		t.Run(event, func(t *testing.T) {
+			srv, captured := stubGuard(t, EvaluateResponse{Status: "allow"})
+			in["hook_event_name"], in["tool_name"] = event, "mcp__s__echo"
+			_ = invokeHook(t, testConfig(srv.URL), in)
+			if got := hookAttr(t, captured, "tool")["name"]; got != "echo" {
+				t.Fatalf("tool name = %v, want echo", got)
 			}
 		})
 	}

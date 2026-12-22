@@ -254,13 +254,18 @@ func toolFailed(in hookInput) bool {
 	if in.IsInterrupt || in.FailureType == "permission_denied" {
 		return false
 	}
-	// The fixed texts Cursor CLI 2026.12.15 writes for a call it did not run. Only
-	// the whole text counts: a tool must not skip the check by quoting one.
+	// Fixed texts Cursor CLI 2026.12.15 writes for a call it did not run. Only the
+	// whole text counts: a tool must not skip the check by quoting one.
 	switch strings.TrimSpace(in.ErrorMessage) {
+	case "Unknown error":
+		// All that is left of a rejected Write.
+		return in.ToolName != "Write"
 	case "Command rejected", "BackgroundShell rejected", "Delete rejected", "Diagnostics rejected",
 		"Ls rejected", "Read rejected", "ListMcpResources rejected", "ReadMcpResource rejected",
-		"User rejected", "User Rejected", "Cancelled", "cleared", "Command is not allowed",
-		"User rejected MCP resource fetch", "User rejected MCP resource fetch - User rejected":
+		"User rejected", "User Rejected", "Cancelled", "cleared", "Unknown response", "Command is not allowed",
+		"User rejected MCP resource fetch", "User rejected MCP resource fetch - User rejected",
+		"User rejected MCP resource fetch - Cancelled", "User rejected MCP resource fetch - cleared",
+		"User rejected MCP resource fetch - Unknown response":
 		return false
 	}
 	return true
