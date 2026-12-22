@@ -52,6 +52,8 @@ type Config struct {
 	managed bool
 	// pairedMCP is set by a preToolUse registration paired with beforeMCPExecution.
 	pairedMCP bool
+	// ci is sent as attributes.cursor.ci: the CI variable is a true boolean.
+	ci bool
 }
 
 const (
@@ -160,6 +162,8 @@ func applyOverlay(cfg *Config, overlay Config) {
 }
 
 func applyEnv(cfg *Config) {
+	// A CI value that is not a boolean leaves ci false.
+	cfg.ci, _ = strconv.ParseBool(strings.TrimSpace(os.Getenv("CI")))
 	if v := os.Getenv("TRUSTGUARD_DATA_URL"); v != "" && !cfg.managed {
 		cfg.DataURL = v
 	}

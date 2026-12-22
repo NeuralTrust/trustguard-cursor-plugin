@@ -84,7 +84,9 @@ func runHook(stdin io.Reader, stdout io.Writer, cfg Config) error {
 		return fmt.Errorf("decode hook input: %w", err)
 	}
 
-	out := decideEvent(cfg, in, hookAttributes(raw))
+	attrs := hookAttributes(raw)
+	stampPluginInfo(attrs, cfg)
+	out := decideEvent(cfg, in, attrs)
 	if err := json.NewEncoder(stdout).Encode(out); err != nil {
 		return fmt.Errorf("write hook output: %w", err)
 	}
@@ -459,6 +461,16 @@ func isStdioCommand(command, name string) bool {
 	return hasArgs || strings.HasPrefix(program, "/") || strings.HasPrefix(program, "./") ||
 		strings.HasPrefix(program, `\\`) || strings.HasPrefix(program, `.\`) ||
 		(len(program) >= 3 && program[1] == ':' && (program[2] == '\\' || program[2] == '/'))
+}
+
+// stampPluginInfo adds what the plugin itself knows to attributes.cursor: its
+// version and, only in CI, ci="true".
+func stampPluginInfo(attrs map[string]any, cfg Config) {
+	attrs["plugin_version"] = integrationVersion
+	delete(attrs, "ci")
+	if cfg.ci {
+		attrs["ci"] = "true"
+	}
 }
 
 // hookContentFields are the stdin fields that hold what an event is evaluated

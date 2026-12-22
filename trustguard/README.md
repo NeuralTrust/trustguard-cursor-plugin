@@ -41,6 +41,14 @@ Attribution sends the Cursor account email as `attributes.user.email`. The
 collector already identifies the source. `consumer_id` is only sent when set
 via `TRUSTGUARD_CONSUMER_ID` or `consumer_id` in config.
 
+`attributes.cursor` carries the event's own fields, without the content the
+payload already has. The plugin adds two:
+
+| Attribute | Value |
+|---|---|
+| `plugin_version` | Version of the `trustguard-cursor` binary |
+| `ci` | `"true"` when the `CI` environment variable is true; omitted otherwise |
+
 ### 2. TrustGate MCP Gateway (tools)
 
 1. In NeuralTrust, create/select an **MCP consumer** and open **Connect**.
