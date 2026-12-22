@@ -249,16 +249,18 @@ func textContent(text string) []any {
 
 // toolFailed reports a postToolUseFailure that is the tool's own result. Cursor
 // also sends the event for a call that a hook denied, that the person rejected
-// or that they stopped. A rejection with its own text looks like any other error.
+// or that they stopped. A refusal with any other text looks like an error.
 func toolFailed(in hookInput) bool {
 	if in.IsInterrupt || in.FailureType == "permission_denied" {
 		return false
 	}
-	// The texts Cursor CLI 2026.12.15 uses for a rejection without a reason. Only
+	// The fixed texts Cursor CLI 2026.12.15 writes for a call it did not run. Only
 	// the whole text counts: a tool must not skip the check by quoting one.
 	switch strings.TrimSpace(in.ErrorMessage) {
 	case "Command rejected", "BackgroundShell rejected", "Delete rejected", "Diagnostics rejected",
-		"Ls rejected", "Read rejected", "ListMcpResources rejected", "ReadMcpResource rejected":
+		"Ls rejected", "Read rejected", "ListMcpResources rejected", "ReadMcpResource rejected",
+		"User rejected", "User Rejected", "Cancelled", "cleared", "Command is not allowed",
+		"User rejected MCP resource fetch", "User rejected MCP resource fetch - User rejected":
 		return false
 	}
 	return true

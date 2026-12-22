@@ -148,12 +148,22 @@ func TestToolFailureSendsOnlyToolResults(t *testing.T) {
 		{"text cut at a rune", failure(map[string]any{"error_message": "123456789ñ"}), errorResult("123456789")},
 		{"text that looks like a result", failure(map[string]any{"tool_name": "MCP:e", "error_message": `{"a":1}`}), errorResult(`{"a":1}`)},
 		{"denied by a hook", cursorEvent(t, "shell_denied"), nil},
-		{"rejected by the person", failure(map[string]any{"error_message": "Command rejected"}), nil},
-		{"rejection of another tool", failure(map[string]any{"tool_name": "Delete", "error_message": "Delete rejected"}), nil},
 		{"rejection with a line break", failure(map[string]any{"error_message": "Read rejected\n"}), nil},
 		{"error that quotes a rejection", failure(map[string]any{"error_message": "Command rejected: x"}), errorResult("Command re")},
 		{"error that says permission denied", failure(map[string]any{"error_message": "permission_denied: /etc"}), errorResult("permission")},
 		{"stopped by the person", failure(map[string]any{"is_interrupt": true}), nil},
+	}
+	for _, text := range []string{
+		"Command rejected", "BackgroundShell rejected", "Delete rejected", "Diagnostics rejected",
+		"Ls rejected", "Read rejected", "ListMcpResources rejected", "ReadMcpResource rejected",
+		"User rejected", "User Rejected", "Cancelled", "cleared", "Command is not allowed",
+		"User rejected MCP resource fetch", "User rejected MCP resource fetch - User rejected",
+	} {
+		cases = append(cases, struct {
+			name  string
+			event json.RawMessage
+			want  map[string]any
+		}{"not run: " + text, failure(map[string]any{"error_message": text}), nil})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
