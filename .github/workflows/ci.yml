@@ -31,6 +31,10 @@ jobs:
       - name: Test
         run: go test -race ./cli/
 
+      - name: Test Dev releases
+        if: runner.os == 'Linux'
+        run: make test-dev-release
+
       - name: Bootstrap script syntax
         if: runner.os != 'Windows'
         run: |
