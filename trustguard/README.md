@@ -102,11 +102,13 @@ runs the same Rate Limit Control, both checks can count.
 | `block` | Dropped — `TrustGuard blocked this action` | Denied | Context injected: treat result as untrusted |
 | `ask` | Submitted with warning (no confirmation UI) | `permission: "ask"` | Allowed — must not revoke an already-approved tool |
 | `transform` | Submitted with warning (or dropped if `transform_action=deny`) | `permission: "ask"` by default (or denied if `transform_action=deny`) | Context injected when configured to deny/ask |
-| `report` | Allowed, optional notice | Allowed, optional notice | No-op unless notice applies |
+| `report` | Allowed, optional notice to the person | Allowed, optional notice to the person | No-op |
 | `allow` / `skip` | Allowed | Allowed | No-op |
 
 Notes:
 
+- `report` (Monitor) tells the model nothing. The notice goes in `user_message`,
+  which Cursor shows to the person; `"report_notice": false` turns it off.
 - Cursor has no confirmation UI for prompts. A gate `ask` on
   `beforeSubmitPrompt` still submits, with a warning.
 - `preToolUse` now emits `permission: "ask"` for gate `ask` and for

@@ -26,7 +26,8 @@ type Config struct {
 	// TransformAction maps a `transform` verdict (DLP found PII/secrets; hooks
 	// cannot rewrite content): "ask" (default), "deny" or "allow".
 	TransformAction string `json:"transform_action"`
-	// ReportNotice attaches a user-visible warning when findings are report-only.
+	// ReportNotice shows the person a warning when findings are report-only. The
+	// model never sees it.
 	ReportNotice *bool `json:"report_notice"`
 	// TimeoutMS bounds each /v1/evaluate call.
 	TimeoutMS int `json:"timeout_ms"`
