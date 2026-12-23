@@ -143,8 +143,11 @@ echo '{"hook_event_name":"preToolUse","tool_name":"Shell","tool_input":{"command
 ```
 
 The first hook event downloads the pinned `trustguard-cursor` binary into
-`~/.trustguard/bin` in the background (SHA-256 verified). Until it lands,
-events fail open so the editor never bricks. A binary already on `PATH` always
+`~/.trustguard/bin` in the background (SHA-256 verified). Until it lands, the
+bootstrap answers per `fail_mode`, resolved as the binary does: with
+`fail_mode: closed` it denies the event (`beforeSubmitPrompt`, `preToolUse`,
+`beforeMCPExecution`; `postToolUse` cannot block, so its result is marked
+untrusted), otherwise it allows so the editor never bricks. A binary already on `PATH` always
 wins (manual / MDM installs).
 
 ### MCP Gateway
