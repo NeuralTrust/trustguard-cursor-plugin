@@ -36,3 +36,7 @@ jobs:
         run: |
           sh -n trustguard/hooks/trustguard-hook.sh
           sh trustguard/hooks/trustguard-hook.cmd   # polyglot: must be a silent no-op under sh
+
+      - name: Bootstrap fail_mode
+        if: runner.os != 'Windows'
+        run: scripts/test-bootstrap.sh
