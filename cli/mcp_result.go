@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -198,63 +198,79 @@ func collectParts(value any, acc []string) []string {
 	return acc
 }
 
-// mcpFailed reports an MCP tool result that is an error. Cursor sends both kinds
-// in postToolUse: what the server answered, as {"content": …, "isError": true},
-// and an error of its own, such as a lost connection, as {"error": "…"}. A person's
-// rejection comes in that shape too: unmarked it would read as a success, and
-// TrustGuard tells it from a failure by its text.
-func mcpFailed(toolName, output string) bool {
-	native := strings.HasPrefix(toolName, "MCP:")
-	if !native && !strings.HasPrefix(toolName, "mcp__") {
-		return false
+// nativeResult holds the top-level fields of the result of an MCP:<tool> call, the
+// name Cursor gives an MCP tool. It is nil for another tool or a result that is not
+// an object. A result can be large, so what is asked of it is read once.
+type nativeResult map[string]json.RawMessage
+
+func readNativeResult(toolName, output string) nativeResult {
+	if !strings.HasPrefix(toolName, "MCP:") {
+		return nil
 	}
+	return objectFields(output)
+}
+
+func objectFields(output string) map[string]json.RawMessage {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal([]byte(output), &fields) != nil {
-		return false
+		return nil
 	}
-	if string(fields["isError"]) == "true" {
+	return fields
+}
+
+// failed reports a result that is an error. Cursor sends both kinds in postToolUse:
+// what the server answered, as {"content": …, "isError": true}, and an error of its
+// own, such as a lost connection, as {"error": "…"}. A person's rejection comes in
+// that shape too: unmarked it would read as a success, and TrustGuard tells it from a
+// failure by its text.
+func (r nativeResult) failed() bool {
+	if string(r["isError"]) == "true" {
 		return true
 	}
 	var text string
-	if !native || len(fields) != 1 || json.Unmarshal(fields["error"], &text) != nil {
-		return false
-	}
-	return strings.TrimSpace(text) != ""
+	return len(r) == 1 && json.Unmarshal(r["error"], &text) == nil && strings.TrimSpace(text) != ""
 }
 
-// mcpNotRun reports the answer Cursor writes itself when the person or a
-// permission stopped an MCP call. What a server answers is always inside content,
-// so it cannot pass for one.
-func mcpNotRun(toolName, output string) bool {
-	var fields map[string]json.RawMessage
-	if !strings.HasPrefix(toolName, "MCP:") || json.Unmarshal([]byte(output), &fields) != nil || len(fields) != 2 {
+// notRun reports the answer Cursor writes itself when the person or a permission
+// stopped an MCP call. What a server answers is always inside content, so it cannot
+// pass for one.
+func (r nativeResult) notRun() bool {
+	if len(r) != 2 {
 		return false
 	}
-	_, hasReason := fields["reason"]
-	_, hasError := fields["error"]
-	return (string(fields["rejected"]) == "true" && hasReason) ||
-		(string(fields["permissionDenied"]) == "true" && hasError)
+	_, hasReason := r["reason"]
+	_, hasError := r["error"]
+	return (string(r["rejected"]) == "true" && hasReason) ||
+		(string(r["permissionDenied"]) == "true" && hasError)
 }
 
-// guardUnwraps reports text that TrustGuard reads as the CallToolResult it holds,
-// isError included: the result of an MCP:<tool> call sent as one text block and
-// nothing beside it. An isError next to the block would stop that, and the
-// detectors would score the JSON instead of its text.
-func guardUnwraps(toolName, text string) bool {
-	var fields map[string]json.RawMessage
-	if !strings.HasPrefix(toolName, "MCP:") || json.Unmarshal([]byte(text), &fields) != nil {
-		return false
-	}
-	for key, value := range fields {
+// guardUnwraps reports a result that TrustGuard, given it whole as one text block and
+// nothing beside it, reads as the CallToolResult it is, isError included. An isError
+// next to the block would stop that, and the detectors would score the JSON instead of
+// its text.
+func (r nativeResult) guardUnwraps() bool {
+	for key, value := range r {
 		switch key {
 		case "structuredContent", "isError":
 		case "content":
-			if _, ok := textBlocks(value, math.MaxInt); !ok {
+			if !plainTexts(value) {
 				return false
 			}
 		default:
 			return false
 		}
 	}
-	return true
+	return r != nil
+}
+
+// plainTexts reports a content array with nothing but plain text blocks.
+func plainTexts(list json.RawMessage) bool {
+	var blocks []json.RawMessage
+	if json.Unmarshal(list, &blocks) != nil || blocks == nil {
+		return false
+	}
+	return !slices.ContainsFunc(blocks, func(b json.RawMessage) bool {
+		_, ok := plainText(b)
+		return !ok
+	})
 }

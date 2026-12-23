@@ -201,7 +201,11 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 		return base, true
 
 	case "postToolUse":
-		if strings.TrimSpace(in.ToolOutput) == "" || mcpNotRun(in.ToolName, in.ToolOutput) {
+		if strings.TrimSpace(in.ToolOutput) == "" {
+			return base, false
+		}
+		native := readNativeResult(in.ToolName, in.ToolOutput)
+		if native.notRun() {
 			return base, false
 		}
 		// A tool result is model-bound external context — file contents, MCP
@@ -212,7 +216,11 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 		result := map[string]any{"content": content}
 		if full, ok := mcpResult(in.ToolName, json.RawMessage(in.ToolOutput), cfg.MaxContentBytes, content); ok {
 			result = full
-		} else if mcpFailed(in.ToolName, in.ToolOutput) && !guardUnwraps(in.ToolName, text) {
+		} else if native.failed() {
+			if text != in.ToolOutput || !native.guardUnwraps() {
+				result["isError"] = true
+			}
+		} else if strings.HasPrefix(in.ToolName, "mcp__") && string(objectFields(in.ToolOutput)["isError"]) == "true" {
 			result["isError"] = true
 		}
 		return toolResultRequest(base, in.ToolName, result), true
