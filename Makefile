@@ -1,4 +1,4 @@
-.PHONY: build dist test lint install-local uninstall-local validate-marketplace
+.PHONY: build dist test test-dev-release lint install-local uninstall-local validate-marketplace
 
 LOCAL_PLUGIN_DIR ?= $(HOME)/.cursor/plugins/local/trustguard
 VERSION ?= dev
@@ -14,6 +14,9 @@ dist: ## Cross-compile every release binary into ./dist/ (VERSION=X.Y.Z)
 
 test: ## Run the test suite
 	go test -race ./cli/
+
+test-dev-release: ## Check version selection and the complete Dev plugin in a scratch repo
+	python3 -B tests/dev-release.py
 
 lint: ## Vet the sources
 	go vet ./cli/
