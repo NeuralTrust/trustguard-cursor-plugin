@@ -233,3 +233,25 @@ func TestStopAgentIsIgnored(t *testing.T) {
 		t.Fatalf("output = %+v, want %+v", out, want)
 	}
 }
+
+func TestTheLabelSkipsControlsThatDidNotRun(t *testing.T) {
+	finding := func(plugin string, confidence float64, notExecuted bool) Finding {
+		return Finding{
+			Source:      FindingSource{Kind: "control", Plugin: plugin},
+			Signal:      &FindingSignal{Type: "pii", Confidence: confidence},
+			Outcome:     &FindingOutcome{Action: "transform"},
+			NotExecuted: notExecuted,
+		}
+	}
+	notRun, ran := finding("did_not_run", 0.9, true), finding("ran", 0.5, false)
+	if got := primaryLabel([]Finding{notRun, ran}); got != "pii (ran)" {
+		t.Errorf("label = %q, want the control that ran", got)
+	}
+	if got := primaryLabel([]Finding{notRun}); got != "" {
+		t.Errorf("label = %q, want none", got)
+	}
+	v := applyVerdict(testConfig("http://unused"), &EvaluateResponse{Status: "report", Findings: []Finding{notRun}})
+	if v.userMessage != "" {
+		t.Errorf("nothing was flagged, got %q", v.userMessage)
+	}
+}
