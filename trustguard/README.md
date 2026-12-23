@@ -83,7 +83,8 @@ denied the call, the person rejected it or stopped it. Cursor gives other
 refusals the same shape as an error, so one with a variable text is sent, such as
 the person's own words or an admin rule. An MCP tool that answers with an error
 arrives in `postToolUse` and keeps its `isError`; an error Cursor writes for the
-call, such as a lost connection, is marked the same way.
+call, such as a lost connection, is marked the same way. So is a rejected MCP call
+that Cursor reports as an error, which TrustGuard does not count as a failure.
 
 The packaged plugin supplies both tool registrations. For custom registrations,
 use `trustguard-cursor hook --paired-mcp` for `preToolUse` when `beforeMCPExecution`

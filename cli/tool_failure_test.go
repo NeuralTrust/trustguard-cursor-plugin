@@ -204,7 +204,7 @@ func TestFailedMCPResultKeepsIsError(t *testing.T) {
 		{"text that grows when escaped", "MCP:echo", `{"content":[{"type":"text","text":"` + strings.Repeat("<", 100) + `"}],"isError":true}`, 200, false},
 		{"error Cursor wrote", "MCP:echo", `{"error":"connection closed"}`, 1000, true},
 		{"error Cursor wrote, cut by size", "MCP:echo", `{"error":"connection closed"}`, 12, true},
-		{"rejected by the person", "MCP:echo", `{"error":"User rejected MCP: echo - no"}`, 1000, false},
+		{"rejected by the person", "MCP:echo", `{"error":"User rejected MCP: echo - no"}`, 1000, true},
 		{"error that quotes a rejection", "MCP:echo", `{"error":"got: User rejected MCP: echo"}`, 1000, true},
 		{"blank error", "MCP:echo", `{"error":" "}`, 1000, false},
 		{"error that is not text", "MCP:echo", `{"error":{"a":1}}`, 1000, false},

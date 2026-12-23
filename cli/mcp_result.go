@@ -200,7 +200,9 @@ func collectParts(value any, acc []string) []string {
 
 // mcpFailed reports an MCP tool result that is an error. Cursor sends both kinds
 // in postToolUse: what the server answered, as {"content": …, "isError": true},
-// and an error of its own, such as a lost connection, as {"error": "…"}.
+// and an error of its own, such as a lost connection, as {"error": "…"}. A person's
+// rejection comes in that shape too: unmarked it would read as a success, and
+// TrustGuard tells it from a failure by its text.
 func mcpFailed(toolName, output string) bool {
 	native := strings.HasPrefix(toolName, "MCP:")
 	if !native && !strings.HasPrefix(toolName, "mcp__") {
@@ -217,8 +219,7 @@ func mcpFailed(toolName, output string) bool {
 	if !native || len(fields) != 1 || json.Unmarshal(fields["error"], &text) != nil {
 		return false
 	}
-	// The person's rejection comes in the same shape and is not a failure.
-	return strings.TrimSpace(text) != "" && !strings.HasPrefix(text, "User rejected MCP: ")
+	return strings.TrimSpace(text) != ""
 }
 
 // mcpNotRun reports the answer Cursor writes itself when the person or a
