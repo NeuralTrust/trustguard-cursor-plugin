@@ -232,18 +232,6 @@ func TestPreToolUseAcceptsArgumentsKey(t *testing.T) {
 	}
 }
 
-func TestPreToolUseTransformAskAnswersAsk(t *testing.T) {
-	srv, _ := stubGuard(t, EvaluateResponse{Status: "transform"})
-	out := invokeHook(t, testConfig(srv.URL), map[string]any{
-		"hook_event_name": "preToolUse",
-		"tool_name":       "Shell",
-		"tool_input":      map[string]any{"command": "echo john.doe@example.com"},
-	})
-	if out.Permission != permissionAsk {
-		t.Fatalf("preToolUse must emit permission=ask for transform_action=ask, got %+v", out)
-	}
-}
-
 func TestPreToolUseGateAskAnswersAsk(t *testing.T) {
 	srv, captured := stubGuard(t, EvaluateResponse{
 		Status: "ask",
@@ -380,54 +368,6 @@ func TestToolTransformWarnsWithReason(t *testing.T) {
 	})
 	if !strings.Contains(out.UserMessage, "pii") {
 		t.Fatalf("expected pii reason, got %q", out.UserMessage)
-	}
-}
-
-func TestToolTransformDenyBlocks(t *testing.T) {
-	srv, _ := stubGuard(t, EvaluateResponse{Status: "transform"})
-	cfg := testConfig(srv.URL)
-	cfg.TransformAction = "deny"
-	out := invokeHook(t, cfg, map[string]any{
-		"hook_event_name": "preToolUse",
-		"tool_name":       "Shell",
-		"tool_input":      map[string]any{"command": "echo john.doe@example.com"},
-	})
-	if out.Permission != permissionDeny {
-		t.Fatalf("expected deny with transform_action=deny, got %+v", out)
-	}
-}
-
-func TestPromptTransformSubmitsWithWarning(t *testing.T) {
-	srv, _ := stubGuard(t, EvaluateResponse{
-		Status: "transform",
-		Findings: []Finding{{
-			Source:  FindingSource{Kind: "detector", Plugin: "data_loss_prevention", DetectorName: "rt-dlp"},
-			Signal:  &FindingSignal{Type: "pii"},
-			Outcome: &FindingOutcome{Action: "transform"},
-		}},
-	})
-	out := invokeHook(t, testConfig(srv.URL), map[string]any{
-		"hook_event_name": "beforeSubmitPrompt",
-		"prompt":          "mail me at john.doe@example.com",
-	})
-	if out.Continue == nil || !*out.Continue {
-		t.Fatalf("ask has no beforeSubmitPrompt equivalent, so the prompt must still be submitted, got %+v", out)
-	}
-	if !strings.Contains(out.UserMessage, "pii") {
-		t.Fatalf("expected pii reason, got %q", out.UserMessage)
-	}
-}
-
-func TestPromptTransformDenyStopsSubmission(t *testing.T) {
-	srv, _ := stubGuard(t, EvaluateResponse{Status: "transform"})
-	cfg := testConfig(srv.URL)
-	cfg.TransformAction = "deny"
-	out := invokeHook(t, cfg, map[string]any{
-		"hook_event_name": "beforeSubmitPrompt",
-		"prompt":          "mail me at john.doe@example.com",
-	})
-	if out.Continue == nil || *out.Continue {
-		t.Fatalf("expected continue=false with transform_action=deny, got %+v", out)
 	}
 }
 

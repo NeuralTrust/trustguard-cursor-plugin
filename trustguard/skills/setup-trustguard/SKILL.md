@@ -29,7 +29,8 @@ Look for the managed config file:
 If it exists and contains an `api_key`, setup is already done by IT. Tell the
 user their org firewall is managed — they cannot (and should not) override
 `api_key`, `data_url` or `fail_mode`. Skip to step 3 (verify). Soft prefs such
-as `transform_action` or `timeout_ms` can still live in `~/.trustguard/cursor.json`.
+as `timeout_ms` can live in `~/.trustguard/cursor.json`. `transform_action` is
+accepted and ignored.
 
 ### 2. Install the binary (if needed)
 
@@ -68,8 +69,7 @@ into the chat — have them create the file themselves, or write a placeholder:
 
 Path: `~/.trustguard/cursor.json`, `chmod 600`.
 
-Optional soft keys: `transform_action` (`ask` / `deny` / `allow`),
-`timeout_ms` (5000), `consumer_id` (only source of `consumer_id` — omitted
+Optional soft keys: `timeout_ms` (5000), `consumer_id` (only source of `consumer_id` — omitted
 when unset; the Cursor account email travels in `attributes.user.email`).
 
 ### 4. Verify firewall
@@ -91,8 +91,8 @@ Expected: `{"permission":"deny",...}` with user message
 
 Tell the user that hooks activate for new agent conversations, and that
 verdicts follow the TrustGuard policy: `block` → denied, PII/secrets
-(`transform`) → allowed with a warning unless `transform_action` is `deny`,
-`report` → allowed with a notice. A finding on `postToolUse` cannot undo a tool
+(`transform`, a mask) → denied on prompts and tool calls and flagged untrusted
+on results (`transform_action` is accepted and ignored), `report` → allowed with a notice. A finding on `postToolUse` cannot undo a tool
 that already ran; it is injected as context flagging the result as untrusted.
 Attribution sends the Cursor `user_email` as `attributes.user.email` when Cursor
 provides it; `consumer_id` is sent only when `consumer_id` /
