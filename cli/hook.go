@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -201,6 +202,9 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 		// responses, command output — so it is scored as an MCP tool result
 		// (direction=output) where indirect_prompt_injection and DLP apply.
 		content := []any{map[string]any{"type": "text", "text": clip(in.ToolOutput, cfg.MaxContentBytes)}}
+		if printed, ok := shellOutput(in.ToolOutput, cfg.MaxContentBytes); ok {
+			content = printed
+		}
 		result := map[string]any{"content": content}
 		if full, ok := mcpResult(in.ToolName, json.RawMessage(in.ToolOutput), cfg.MaxContentBytes, content); ok {
 			result = full
@@ -216,6 +220,42 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 		return base, true
 	}
 	return base, false
+}
+
+// shellOutputFields are the fields of a Shell result that hold what the command printed.
+var shellOutputFields = []string{"stdout", "output", "stderr"}
+
+// shellOutput returns what a shell command printed, as the text the model reads. Cursor
+// sends it as JSON ({"exitCode":0,"stdout":"..."}), where a line break or a quote is an
+// escape the detectors would score. ok is false unless the result is only that text and
+// flags: a field holding anything else is sent with the whole result, so it is scored too.
+func shellOutput(result string, budget int) ([]any, bool) {
+	var fields map[string]any
+	if json.Unmarshal([]byte(result), &fields) != nil {
+		return nil, false
+	}
+	for name, value := range fields {
+		switch v := value.(type) {
+		case nil, bool, float64:
+		case string:
+			if !slices.Contains(shellOutputFields, name) && strings.TrimSpace(v) != "" {
+				return nil, false
+			}
+		default:
+			return nil, false
+		}
+	}
+	var blocks []any
+	for _, name := range shellOutputFields {
+		text, _ := fields[name].(string)
+		text = clip(text, budget)
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		budget -= len(text)
+		blocks = append(blocks, map[string]any{"type": "text", "text": text})
+	}
+	return blocks, len(blocks) > 0
 }
 
 // shellCommand returns the command line of a Shell tool call, and "" for every
@@ -467,6 +507,9 @@ func isStdioCommand(command, name string) bool {
 // sent, unclipped, and no detector reads attributes, so DLP would never mask it.
 var hookContentFields = []string{"prompt", "tool_input", "arguments", "tool_output"}
 
+// hookLocalFields are paths of Cursor's own files. They carry the person's user name and nothing reads them.
+var hookLocalFields = []string{"transcript_path", "agent_transcript_path"}
+
 // hookServerFields are represented separately from native hook metadata.
 var hookServerFields = []string{"url", "mcp_server_url", "command"}
 
@@ -489,10 +532,7 @@ func hookAttributes(raw json.RawMessage) map[string]any {
 		}
 		return attrs
 	}
-	for _, field := range hookContentFields {
-		delete(m, field)
-	}
-	for _, field := range hookServerFields {
+	for _, field := range slices.Concat(hookContentFields, hookLocalFields, hookServerFields) {
 		delete(m, field)
 	}
 	return m
