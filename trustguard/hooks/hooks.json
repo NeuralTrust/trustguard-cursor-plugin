@@ -24,6 +24,12 @@
         "command": "sh ./hooks/trustguard-hook.sh || ./hooks/trustguard-hook.cmd",
         "timeout": 30
       }
+    ],
+    "postToolUseFailure": [
+      {
+        "command": "sh ./hooks/trustguard-hook.sh || ./hooks/trustguard-hook.cmd",
+        "timeout": 30
+      }
     ]
   }
 }

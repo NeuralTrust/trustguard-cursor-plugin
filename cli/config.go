@@ -25,7 +25,8 @@ type Config struct {
 	FailMode string `json:"fail_mode"`
 	// TransformAction is parsed so existing config files load; a mask ignores it.
 	TransformAction string `json:"transform_action"`
-	// ReportNotice attaches a user-visible warning when findings are report-only.
+	// ReportNotice sends the person a warning when findings are report-only. The
+	// model never sees it.
 	ReportNotice *bool `json:"report_notice"`
 	// TimeoutMS bounds each /v1/evaluate call.
 	TimeoutMS int `json:"timeout_ms"`
@@ -51,6 +52,8 @@ type Config struct {
 	managed bool
 	// pairedMCP is set by a preToolUse registration paired with beforeMCPExecution.
 	pairedMCP bool
+	// ci is sent as attributes.cursor.ci: the CI variable is a true boolean.
+	ci bool
 }
 
 const (
@@ -159,6 +162,8 @@ func applyOverlay(cfg *Config, overlay Config) {
 }
 
 func applyEnv(cfg *Config) {
+	// A CI value that is not a boolean leaves ci false.
+	cfg.ci, _ = strconv.ParseBool(strings.TrimSpace(os.Getenv("CI")))
 	if v := os.Getenv("TRUSTGUARD_DATA_URL"); v != "" && !cfg.managed {
 		cfg.DataURL = v
 	}
@@ -231,8 +236,14 @@ func (c *Config) eventEnabled(name string) bool {
 		return true
 	}
 	enabled, found := c.Events[name]
-	if !found && name == "beforeMCPExecution" {
-		enabled, found = c.Events["preToolUse"]
+	if !found {
+		// An event split from another follows it unless configured itself.
+		switch name {
+		case "beforeMCPExecution":
+			enabled, found = c.Events["preToolUse"]
+		case "postToolUseFailure":
+			enabled, found = c.Events["postToolUse"]
+		}
 	}
 	return !found || enabled
 }

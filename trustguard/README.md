@@ -7,7 +7,7 @@
 
 | Surface | When it runs | Backend |
 |---|---|---|
-| Hooks (`beforeSubmitPrompt`, `preToolUse`, `beforeMCPExecution`, `postToolUse`) | Every agent turn / tool | TrustGuard `POST /v1/evaluate` |
+| Hooks (`beforeSubmitPrompt`, `preToolUse`, `beforeMCPExecution`, `postToolUse`, `postToolUseFailure`) | Every agent turn / tool | TrustGuard `POST /v1/evaluate` |
 | MCP server **TrustGate** | When the agent uses MCP tools | TrustGate MCP plane `…/{consumer}/mcp` |
 
 An admin creates **one Cursor collector** (firewall) and **one MCP consumer**
@@ -41,6 +41,15 @@ Attribution sends the Cursor account email as `attributes.user.email`. The
 collector already identifies the source. `consumer_id` is only sent when set
 via `TRUSTGUARD_CONSUMER_ID` or `consumer_id` in config.
 
+`attributes.cursor` carries the event's own fields, without its content or the
+MCP server address. For `beforeMCPExecution` it carries only the event
+name, the tool, the server name, the model and the ids. The plugin adds two:
+
+| Attribute | Value |
+|---|---|
+| `plugin_version` | Version of the `trustguard-cursor` binary |
+| `ci` | `"true"` when the `CI` environment variable is true; omitted otherwise |
+
 ### 2. TrustGate MCP Gateway (tools)
 
 1. In NeuralTrust, create/select an **MCP consumer** and open **Connect**.
@@ -67,6 +76,15 @@ different credential.
 | `preToolUse` | Before a built-in tool runs | Shell command (`all`) or tool call (`mcp` / input) |
 | `beforeMCPExecution` | Before an MCP tool runs | Tool call and available server identity (`mcp` / input) |
 | `postToolUse` | After a tool returns | Tool output (`mcp` / output) |
+| `postToolUseFailure` | After a tool fails, such as a command with a non-zero exit code | Error text, marked `isError` (`mcp` / output) |
+
+A failed call is sent only when it is the tool's own result: not when a hook
+denied the call, the person rejected it or stopped it. Cursor gives other
+refusals the same shape as an error, so one with a variable text is sent, such as
+the person's own words or an admin rule. An MCP tool that answers with an error
+arrives in `postToolUse` and keeps its `isError`; an error Cursor writes for the
+call, such as a lost connection, is marked the same way. So is a rejected MCP call
+that Cursor reports as an error, which TrustGuard does not count as a failure.
 
 The packaged plugin supplies both tool registrations. For custom registrations,
 use `trustguard-cursor hook --paired-mcp` for `preToolUse` when `beforeMCPExecution`
@@ -89,16 +107,19 @@ runs the same Rate Limit Control, both checks can count.
 
 ### Verdicts
 
-| TrustGuard status | Prompt (`beforeSubmitPrompt`) | Tool call (`preToolUse` or `beforeMCPExecution`) | Tool result (`postToolUse`) |
+| TrustGuard status | Prompt (`beforeSubmitPrompt`) | Tool call (`preToolUse` or `beforeMCPExecution`) | Tool result (`postToolUse`, `postToolUseFailure`) |
 |---|---|---|---|
 | `block` | Dropped — `TrustGuard blocked this action` | Denied | Context injected: treat result as untrusted |
 | `ask` | Submitted with warning (no confirmation UI) | `permission: "ask"` | Allowed — must not revoke an already-approved tool |
 | `transform` (a mask) | Dropped | Denied | Context injected: treat result as untrusted |
-| `report` | Allowed, optional notice | Allowed, optional notice | No-op unless notice applies |
+| `report` | Allowed, optional notice for the person | Allowed, optional notice for the person | No-op |
 | `allow` / `skip` | Allowed | Allowed | No-op |
 
 Notes:
 
+- `report` (Monitor) tells the model nothing. The notice goes in `user_message`,
+  which is for the person; Cursor CLI 2026.12.15 does not show it on an allowed
+  call. `"report_notice": false` turns it off.
 - Cursor has no confirmation UI for prompts. A gate `ask` on
   `beforeSubmitPrompt` still submits, with a warning.
 - A `transform` verdict (a mask) is always denied for prompts and tool calls:
@@ -175,9 +196,9 @@ Layer order: managed file → user file → environment.
 | `TRUSTGUARD_TRANSFORM_ACTION` | `transform_action` | _(ignored)_ | Accepted so existing config files load; a mask is denied whatever the value |
 | `TRUSTGUARD_TIMEOUT_MS` | `timeout_ms` | `5000` | Per `/v1/evaluate` call |
 | `TRUSTGUARD_CONSUMER_ID` | `consumer_id` | _(unset)_ | Only source of `consumer_id`; omitted when unset. Cursor `user_email` goes to `attributes.user.email` |
-| — | `max_content_bytes` | `262144` | Clip size for tool output sent to the guard |
+| — | `max_content_bytes` | `262144` | Clip size for tool output and errors sent to the guard |
 | — | `report_notice` | `true` | Surface report-only findings to the user |
-| — | `events` | all on | e.g. `{"postToolUse": false}` |
+| — | `events` | all on | e.g. `{"postToolUse": false}`. `postToolUseFailure` follows `postToolUse` unless set |
 
 Path overrides: `TRUSTGUARD_CURSOR_SYSTEM_CONFIG`, `TRUSTGUARD_CURSOR_CONFIG`.
 
@@ -221,7 +242,7 @@ trustguard/
 ├── mcp.json                     # TrustGate remote MCP entry (${…} placeholders)
 ├── assets/logo.svg
 ├── hooks/
-│   ├── hooks.json               # beforeSubmitPrompt, preToolUse, beforeMCPExecution, postToolUse
+│   ├── hooks.json               # beforeSubmitPrompt, preToolUse, beforeMCPExecution, postToolUse, postToolUseFailure
 │   ├── trustguard-hook.sh       # macOS / Linux (+ Git Bash)
 │   ├── trustguard-hook.cmd      # Windows entry
 │   └── trustguard-hook.ps1      # Windows bootstrap

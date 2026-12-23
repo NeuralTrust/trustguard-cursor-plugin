@@ -94,7 +94,9 @@ class DevReleaseTest(unittest.TestCase):
         self.assertIn("TrustGate", json.loads(files["trustguard/mcp.json"])["mcpServers"])
         self.assertIn("trustguard/skills/setup-trustguard/SKILL.md", files)
         hooks = json.loads(files["trustguard/hooks/hooks.json"])["hooks"]
-        self.assertEqual(set(hooks), {"beforeSubmitPrompt", "preToolUse", "beforeMCPExecution", "postToolUse"})
+        self.assertEqual(set(hooks), {
+            "beforeSubmitPrompt", "preToolUse", "beforeMCPExecution", "postToolUse", "postToolUseFailure",
+        })
         self.assertIn("--paired-mcp", hooks["preToolUse"][0]["command"])
 
 

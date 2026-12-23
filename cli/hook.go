@@ -36,6 +36,12 @@ type hookInput struct {
 	// postToolUse — the tool result, JSON-stringified by Cursor.
 	ToolOutput string `json:"tool_output"`
 
+	// postToolUseFailure — the error, why the call failed, and whether the person
+	// stopped it.
+	ErrorMessage string `json:"error_message"`
+	FailureType  string `json:"failure_type"`
+	IsInterrupt  bool   `json:"is_interrupt"`
+
 	// beforeMCPExecution — the server the MCP call goes to: url (and its alias
 	// mcp_server_url) for an HTTP/SSE server, command for a stdio one.
 	MCPServerName string `json:"mcp_server_name"`
@@ -83,7 +89,9 @@ func runHook(stdin io.Reader, stdout io.Writer, cfg Config) error {
 		return fmt.Errorf("decode hook input: %w", err)
 	}
 
-	out := decideEvent(cfg, in, hookAttributes(raw))
+	attrs := hookAttributes(raw)
+	stampPluginInfo(attrs, cfg)
+	out := decideEvent(cfg, in, attrs)
 	if err := json.NewEncoder(stdout).Encode(out); err != nil {
 		return fmt.Errorf("write hook output: %w", err)
 	}
@@ -196,25 +204,78 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 		if strings.TrimSpace(in.ToolOutput) == "" {
 			return base, false
 		}
+		native := readNativeResult(in.ToolName, in.ToolOutput)
+		if native.notRun() {
+			return base, false
+		}
 		// A tool result is model-bound external context — file contents, MCP
 		// responses, command output — so it is scored as an MCP tool result
 		// (direction=output) where indirect_prompt_injection and DLP apply.
-		content := []any{map[string]any{"type": "text", "text": clip(in.ToolOutput, cfg.MaxContentBytes)}}
+		text := clip(in.ToolOutput, cfg.MaxContentBytes)
+		content := textContent(text)
 		result := map[string]any{"content": content}
 		if full, ok := mcpResult(in.ToolName, json.RawMessage(in.ToolOutput), cfg.MaxContentBytes, content); ok {
 			result = full
+		} else if native.failed() {
+			if text != in.ToolOutput || !native.guardUnwraps() {
+				result["isError"] = true
+			}
+		} else if strings.HasPrefix(in.ToolName, "mcp__") && string(objectFields(in.ToolOutput)["isError"]) == "true" {
+			result["isError"] = true
 		}
-		base.Direction = "output"
-		base.Protocol = "mcp"
-		base.Payload = map[string]any{
-			"jsonrpc": "2.0",
-			"id":      1,
-			"result":  result,
+		return toolResultRequest(base, in.ToolName, result), true
+
+	case "postToolUseFailure":
+		if !toolFailed(in) {
+			return base, false
 		}
-		stampToolName(base.Attributes, mcpCallName(in.ToolName))
-		return base, true
+		return toolResultRequest(base, in.ToolName, map[string]any{
+			"content": textContent(clip(in.ErrorMessage, cfg.MaxContentBytes)),
+			"isError": true,
+		}), true
 	}
 	return base, false
+}
+
+// toolResultRequest completes base as the check of a tool's result.
+func toolResultRequest(base EvaluateRequest, toolName string, result map[string]any) EvaluateRequest {
+	base.Direction = "output"
+	base.Protocol = "mcp"
+	base.Payload = map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"result":  result,
+	}
+	stampToolName(base.Attributes, mcpCallName(toolName))
+	return base
+}
+
+func textContent(text string) []any {
+	return []any{map[string]any{"type": "text", "text": text}}
+}
+
+// toolFailed reports a postToolUseFailure that is the tool's own result. Cursor
+// also sends the event for a call that a hook denied, that the person rejected
+// or that they stopped. A refusal with any other text looks like an error.
+func toolFailed(in hookInput) bool {
+	if in.IsInterrupt || in.FailureType == "permission_denied" {
+		return false
+	}
+	// Fixed texts Cursor CLI 2026.12.15 writes for a call it did not run. Only the
+	// whole text counts: a tool must not skip the check by quoting one.
+	switch strings.TrimSpace(in.ErrorMessage) {
+	case "Unknown error":
+		// All that is left of a rejected Write.
+		return in.ToolName != "Write"
+	case "Command rejected", "BackgroundShell rejected", "Delete rejected", "Diagnostics rejected",
+		"Ls rejected", "Read rejected", "ListMcpResources rejected", "ReadMcpResource rejected",
+		"User rejected", "User Rejected", "Cancelled", "cleared", "Unknown response", "Command is not allowed",
+		"User rejected MCP resource fetch", "User rejected MCP resource fetch - User rejected",
+		"User rejected MCP resource fetch - Cancelled", "User rejected MCP resource fetch - cleared",
+		"User rejected MCP resource fetch - Unknown response":
+		return false
+	}
+	return true
 }
 
 // shellCommand returns the command line of a Shell tool call, and "" for every
@@ -355,7 +416,8 @@ func allowOutput(in hookInput) hookOutput {
 
 // toHookOutput adapts a verdict to the event's response contract, which
 // differs per event: beforeSubmitPrompt answers {continue}, preToolUse answers
-// {permission}, postToolUse can only annotate the transcript.
+// {permission}, postToolUse and postToolUseFailure can only annotate the
+// transcript.
 func toHookOutput(in hookInput, v verdict) hookOutput {
 	out := hookOutput{
 		UserMessage:  v.userMessage,
@@ -370,7 +432,7 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 		allowed := v.permission != permissionDeny
 		out.Continue = &allowed
 
-	case "postToolUse":
+	case "postToolUse", "postToolUseFailure":
 		// The tool already ran and this event cannot revoke it. Detector
 		// findings (block or transform) become untrusted
 		// context. A gate ask on output must not pretend the result was denied.
@@ -453,11 +515,23 @@ func isStdioCommand(command, name string) bool {
 		(len(program) >= 3 && program[1] == ':' && (program[2] == '\\' || program[2] == '/'))
 }
 
+// stampPluginInfo adds what the plugin itself knows to attributes.cursor: its
+// version and, only in CI, ci="true".
+func stampPluginInfo(attrs map[string]any, cfg Config) {
+	attrs["plugin_version"] = integrationVersion
+	delete(attrs, "ci")
+	if cfg.ci {
+		attrs["ci"] = "true"
+	}
+}
+
 // hookContentFields are the stdin fields that hold what an event is evaluated
-// on: the prompt, the tool's arguments (under either spelling), the tool's output. The payload already carries them, the output clipped to
-// MaxContentBytes. A second copy under attributes.cursor would be stored as
-// sent, unclipped, and no detector reads attributes, so DLP would never mask it.
-var hookContentFields = []string{"prompt", "tool_input", "arguments", "tool_output"}
+// on: the prompt, the tool's arguments (under either spelling), the tool's
+// output, or its error, which for a Shell command can be the whole output. They
+// belong in the payload, output clipped to MaxContentBytes. A second copy under
+// attributes.cursor would be stored as sent, unclipped, and no detector reads
+// attributes, so DLP would never mask it.
+var hookContentFields = []string{"prompt", "tool_input", "arguments", "tool_output", "error_message"}
 
 // hookServerFields are represented separately from native hook metadata.
 var hookServerFields = []string{"url", "mcp_server_url", "command"}
@@ -467,6 +541,9 @@ func hookAttributes(raw json.RawMessage) map[string]any {
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
 		return map[string]any{}
+	}
+	if id, ok := m["tool_use_id"].(string); ok {
+		m["tool_use_id"] = toolUseID(id)
 	}
 	if m["hook_event_name"] == "beforeMCPExecution" {
 		attrs := make(map[string]any)
@@ -488,6 +565,14 @@ func hookAttributes(raw json.RawMessage) map[string]any {
 		delete(m, field)
 	}
 	return m
+}
+
+// toolUseID is the call id in a tool_use_id. For some tools (Read and Task in
+// Cursor CLI 2026.12.15) Cursor joins the model's call id and its output item
+// id with a line break, and TrustGuard takes no id with one.
+func toolUseID(raw string) string {
+	id, _, _ := strings.Cut(strings.TrimSpace(raw), "\n")
+	return strings.TrimSpace(id)
 }
 
 // mcpCallName is the JSON-RPC tools/call name. Hosts expose MCP tools to hooks

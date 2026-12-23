@@ -61,10 +61,11 @@ func TestPairedAndLegacyMCPRegistration(t *testing.T) {
 		t.Fatal("expected prefixed policy name and original tool arguments")
 	}
 	cursor := req.Attributes["cursor"].(map[string]any)
-	if len(cursor) != 6 || cursor["tool_name"] != params["name"] || cursor["tool_use_id"] != "id-1" ||
+	if len(cursor) != 7 || cursor["tool_name"] != params["name"] || cursor["tool_use_id"] != "id-1" ||
 		cursor["hook_event_name"] != "beforeMCPExecution" || cursor["generation_id"] != "generation" ||
-		cursor["conversation_id"] != "conversation" || cursor["mcp_server_name"] != "demo" {
-		t.Fatal("expected only the native identity and correlation fields")
+		cursor["conversation_id"] != "conversation" || cursor["mcp_server_name"] != "demo" ||
+		cursor["plugin_version"] != integrationVersion {
+		t.Fatal("expected only the native identity and correlation fields and the plugin version")
 	}
 
 	calls = nil

@@ -1,0 +1,25 @@
+{
+  "conversation_id": "00000000-0000-4000-8000-000000000001",
+  "generation_id": "00000000-0000-4000-8000-000000000001",
+  "model": "default",
+  "tool_name": "Shell",
+  "tool_input": {
+    "command": "false",
+    "cwd": "",
+    "timeout": 30000
+  },
+  "error_message": "Command failed with exit code 1",
+  "failure_type": "error",
+  "duration": 282.45,
+  "tool_use_id": "00000000-0000-4000-8000-000000000002",
+  "is_interrupt": false,
+  "cwd": "",
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "hook_event_name": "postToolUseFailure",
+  "cursor_version": "2026.12.15-99da7c2",
+  "workspace_roots": [
+    "/workspace"
+  ],
+  "user_email": "dev@example.com",
+  "transcript_path": "/home/dev/.cursor/transcript.jsonl"
+}
