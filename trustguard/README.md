@@ -93,7 +93,7 @@ runs the same Rate Limit Control, both checks can count.
 |---|---|---|---|
 | `block` | Dropped — `TrustGuard blocked this action` | Denied | Context injected: treat result as untrusted |
 | `ask` | Submitted with warning (no confirmation UI) | `permission: "ask"` | Allowed — must not revoke an already-approved tool |
-| `transform` | Submitted with warning (or dropped if `transform_action=deny`) | `permission: "ask"` by default (or denied if `transform_action=deny`) | Context injected when configured to deny/ask |
+| `transform` (a mask) | Dropped | Denied | Context injected: treat result as untrusted |
 | `report` | Allowed, optional notice | Allowed, optional notice | No-op unless notice applies |
 | `allow` / `skip` | Allowed | Allowed | No-op |
 
@@ -101,9 +101,10 @@ Notes:
 
 - Cursor has no confirmation UI for prompts. A gate `ask` on
   `beforeSubmitPrompt` still submits, with a warning.
-- `preToolUse` now emits `permission: "ask"` for gate `ask` and for
-  `transform` when `transform_action` is `ask` (the default).
-  Set `transform_action: "deny"` to hard-stop PII/secrets.
+- A `transform` verdict (a mask) is always denied for prompts and tool calls:
+  the plugin does not rewrite input, and the original is never forwarded.
+  `postToolUse` cannot replace a result, so it only flags it as untrusted.
+  `transform_action` is still accepted in config but no longer changes this.
 - `postToolUse` cannot revoke a tool that already ran. Detector findings
   become `additional_context`. A gate `ask` on output is ignored so an
   approved PreToolUse is not re-challenged.
@@ -171,7 +172,7 @@ Layer order: managed file → user file → environment.
 | `TRUSTGUARD_FAIL_MODE` | `fail_mode` | `open` | `closed` recommended in enterprise. Locked when managed |
 | `TRUSTGUARD_BROKER` | `broker` | `auto` | `auto` evaluates through the TrustSensor broker where it serves the hook; `off` always uses `api_key`. Locked when managed |
 | `TRUSTGUARD_BROKER_ENDPOINT` | `broker_endpoint` | the agent's socket or pipe | For tests. Locked when managed |
-| `TRUSTGUARD_TRANSFORM_ACTION` | `transform_action` | `ask` | `ask` / `deny` / `allow` for `transform` verdicts |
+| `TRUSTGUARD_TRANSFORM_ACTION` | `transform_action` | `ask` | Accepted for compatibility; a mask is denied whatever the value |
 | `TRUSTGUARD_TIMEOUT_MS` | `timeout_ms` | `5000` | Per `/v1/evaluate` call |
 | `TRUSTGUARD_CONSUMER_ID` | `consumer_id` | _(unset)_ | Only source of `consumer_id`; omitted when unset. Cursor `user_email` goes to `attributes.user.email` |
 | — | `max_content_bytes` | `262144` | Clip size for tool output sent to the guard |
