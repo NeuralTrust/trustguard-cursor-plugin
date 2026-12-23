@@ -109,14 +109,26 @@ runs the same Rate Limit Control, both checks can count.
 
 | TrustGuard status | Prompt (`beforeSubmitPrompt`) | Tool call (`preToolUse` or `beforeMCPExecution`) | Tool result (`postToolUse`, `postToolUseFailure`) |
 |---|---|---|---|
-| `block` | Dropped — `TrustGuard blocked this action` | Denied | Context injected: treat result as untrusted |
-| `ask` | Submitted with warning (no confirmation UI) | `permission: "ask"` | Allowed — must not revoke an already-approved tool |
+| `block` | Dropped, with the reason | Denied, with the reason | Context injected: the reason, and treat result as untrusted |
+| `ask` | Submitted with the reason as a warning (no confirmation UI) | `permission: "ask"`, with the reason | Allowed — must not revoke an already-approved tool |
 | `transform` (a mask) | Dropped | Denied | Context injected: treat result as untrusted |
 | `report` | Allowed, optional notice for the person | Allowed, optional notice for the person | No-op |
 | `allow` / `skip` | Allowed | Allowed | No-op |
 
 Notes:
 
+- The reason is the text TrustGuard gives for the verdict: `evidence.reason` of
+  the first finding that has one and whose action is the response status,
+  skipping controls that did not run (`not_executed`). It is kept to one
+  printable line of at most 1 KiB. `block` says
+  `TrustGuard blocked this action: <reason>` and `ask` says
+  `TrustGuard needs your approval: <reason>`. Without a reason they say
+  `TrustGuard blocked this action` and
+  `A TrustGuard policy needs your approval to continue.` The reason can name the
+  control, its limits, the tool or an asset. The person and the model see it on a
+  denied tool call, only the person on a dropped prompt, and only the model on a
+  tool result. Self-hosted TrustGuard older than v0.51.1 does not mark the controls
+  that did not run, so their internal code can show as the reason.
 - `report` (Monitor) tells the model nothing. The notice goes in `user_message`,
   which is for the person; Cursor CLI 2026.12.15 does not show it on an allowed
   call. `"report_notice": false` turns it off.
