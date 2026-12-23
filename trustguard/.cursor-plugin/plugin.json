@@ -1,8 +1,8 @@
 {
   "name": "trustguard",
-  "displayName": "NeuralTrust",
+  "displayName": "NeuralTrust (DEV)",
   "description": "NeuralTrust for Cursor: TrustGuard AI firewall (hooks) plus TrustGate MCP Gateway tools. One plugin for security and aggregated MCP access.",
-  "version": "0.1.10",
+  "version": "0.1.11-dev.1",
   "author": {
     "name": "NeuralTrust"
   },
@@ -42,6 +42,8 @@
         "description": "Optional X-AG-Gateway-Slug for hybrid / private data planes. Leave empty on SaaS when the host already identifies the gateway."
       }
     },
-    "required": ["TRUSTGATE_MCP_URL"]
+    "required": [
+      "TRUSTGATE_MCP_URL"
+    ]
   }
 }
