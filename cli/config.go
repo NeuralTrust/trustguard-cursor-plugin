@@ -23,8 +23,7 @@ type Config struct {
 	// FailMode decides the verdict when TrustGuard is unreachable or errors:
 	// "open" allows, "closed" denies.
 	FailMode string `json:"fail_mode"`
-	// TransformAction maps a `transform` verdict (DLP found PII/secrets; hooks
-	// cannot rewrite content): "ask" (default), "deny" or "allow".
+	// TransformAction is parsed so existing config files load; a mask ignores it.
 	TransformAction string `json:"transform_action"`
 	// ReportNotice sends the person a warning when findings are report-only. The
 	// model never sees it.

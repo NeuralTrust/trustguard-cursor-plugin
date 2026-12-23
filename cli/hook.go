@@ -71,10 +71,9 @@ const (
 
 // verdict is the event-agnostic decision derived from an evaluate response.
 type verdict struct {
-	permission    string
-	userMessage   string
-	agentMessage  string
-	fromTransform bool
+	permission   string
+	userMessage  string
+	agentMessage string
 }
 
 func runHook(stdin io.Reader, stdout io.Writer, cfg Config) error {
@@ -316,7 +315,7 @@ func decodeToolArguments(in hookInput) any {
 }
 
 // applyVerdict folds the guard status into a hook decision:
-// block → deny · transform → configured (ask by default, hooks cannot rewrite)
+// block → deny · transform → deny (a mask is never forwarded as is)
 // · ask → permission ask · report → allow with notice · allow/skip/unknown → allow.
 func applyVerdict(cfg Config, res *EvaluateResponse) verdict {
 	reason := primaryReason(res.Findings)
@@ -329,14 +328,7 @@ func applyVerdict(cfg Config, res *EvaluateResponse) verdict {
 		if reason != "" {
 			msg = "TrustGuard detected sensitive data: " + reason
 		}
-		permission := permissionAsk
-		switch cfg.TransformAction {
-		case "deny":
-			permission = permissionDeny
-		case "allow":
-			permission = permissionAllow
-		}
-		return verdict{permission: permission, userMessage: msg, agentMessage: msg, fromTransform: true}
+		return verdict{permission: permissionDeny, userMessage: msg, agentMessage: msg}
 	case "ask":
 		return verdict{permission: permissionAsk, userMessage: askApprovalMessage, agentMessage: askApprovalMessage}
 	case "report":
@@ -434,7 +426,7 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 
 	case "postToolUse", "postToolUseFailure":
 		// The tool already ran and this event cannot revoke it. Detector
-		// findings (block, or transform mapped to ask) become untrusted
+		// findings (block or transform) become untrusted
 		// context. A gate ask on output must not pretend the result was denied.
 		out.UserMessage = ""
 		out.AgentMessage = ""
@@ -457,7 +449,7 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 }
 
 func postToolUntrusted(v verdict) bool {
-	return v.permission == permissionDeny || (v.permission == permissionAsk && v.fromTransform)
+	return v.permission == permissionDeny
 }
 
 func stampUserEmail(attrs map[string]any, email string) {
