@@ -23,7 +23,7 @@ type Config struct {
 	// FailMode decides the verdict when TrustGuard is unreachable or errors:
 	// "open" allows, "closed" denies.
 	FailMode string `json:"fail_mode"`
-	// TransformAction is kept so existing config files load; a mask no longer reads it.
+	// TransformAction is parsed so existing config files load; a mask ignores it.
 	TransformAction string `json:"transform_action"`
 	// ReportNotice attaches a user-visible warning when findings are report-only.
 	ReportNotice *bool `json:"report_notice"`

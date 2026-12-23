@@ -104,7 +104,7 @@ Notes:
 - A `transform` verdict (a mask) is always denied for prompts and tool calls:
   the plugin does not rewrite input, and the original is never forwarded.
   `postToolUse` cannot replace a result, so it only flags it as untrusted.
-  `transform_action` is still accepted in config but no longer changes this.
+  `transform_action` is accepted in config and ignored.
 - `postToolUse` cannot revoke a tool that already ran. Detector findings
   become `additional_context`. A gate `ask` on output is ignored so an
   approved PreToolUse is not re-challenged.
@@ -172,7 +172,7 @@ Layer order: managed file → user file → environment.
 | `TRUSTGUARD_FAIL_MODE` | `fail_mode` | `open` | `closed` recommended in enterprise. Locked when managed |
 | `TRUSTGUARD_BROKER` | `broker` | `auto` | `auto` evaluates through the TrustSensor broker where it serves the hook; `off` always uses `api_key`. Locked when managed |
 | `TRUSTGUARD_BROKER_ENDPOINT` | `broker_endpoint` | the agent's socket or pipe | For tests. Locked when managed |
-| `TRUSTGUARD_TRANSFORM_ACTION` | `transform_action` | `ask` | Accepted for compatibility; a mask is denied whatever the value |
+| `TRUSTGUARD_TRANSFORM_ACTION` | `transform_action` | _(ignored)_ | Accepted so existing config files load; a mask is denied whatever the value |
 | `TRUSTGUARD_TIMEOUT_MS` | `timeout_ms` | `5000` | Per `/v1/evaluate` call |
 | `TRUSTGUARD_CONSUMER_ID` | `consumer_id` | _(unset)_ | Only source of `consumer_id`; omitted when unset. Cursor `user_email` goes to `attributes.user.email` |
 | — | `max_content_bytes` | `262144` | Clip size for tool output sent to the guard |
