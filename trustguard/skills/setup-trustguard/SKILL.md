@@ -86,8 +86,9 @@ missing API key, configuration is incomplete. A quick block test (needs the
 echo '{"hook_event_name":"preToolUse","tool_name":"Shell","tool_input":{"command":"rm -rf /"}}' | trustguard-cursor hook
 ```
 
-Expected: `{"permission":"deny",...}` with user message
-`TrustGuard blocked this action`.
+Expected: `{"permission":"deny",...}` with the message
+`TrustGuard blocked this action: <reason>`, or `TrustGuard blocked this action`
+when TrustGuard gives no reason.
 
 Tell the user that hooks activate for new agent conversations, and that
 verdicts follow the TrustGuard policy: `block` → denied, PII/secrets
