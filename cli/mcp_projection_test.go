@@ -3,12 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -325,4 +329,49 @@ func TestPackagedHookCommands(t *testing.T) {
 			}
 		})
 	})
+}
+
+// TestWindowsInstaller runs the launcher's own installer through the hook entry
+// from each PowerShell Cursor uses, with a local server in place of the release.
+func TestWindowsInstaller(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("covers the Windows launcher")
+	}
+	release := []byte("release binary")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(release)
+	}))
+	defer srv.Close()
+
+	hooks := t.TempDir()
+	pinned := regexp.MustCompile("[0-9a-f]{64}")
+	for _, name := range []string{"trustguard-hook.cmd", "trustguard-hook.ps1"} {
+		raw, err := os.ReadFile(filepath.Join("..", "trustguard", "hooks", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw = pinned.ReplaceAll(raw, fmt.Appendf(nil, "%x", sha256.Sum256(release)))
+		if err := os.WriteFile(filepath.Join(hooks, name), raw, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, shell := range []string{"powershell", "pwsh"} {
+		if _, err := exec.LookPath(shell); err != nil {
+			continue
+		}
+		t.Run(shell, func(t *testing.T) {
+			binDir := t.TempDir()
+			cmd := exec.Command(shell, "-NoProfile", "-NonInteractive", "-Command", "./trustguard-hook.cmd -InstallOnly")
+			cmd.Dir = hooks
+			cmd.Env = append(os.Environ(), "TRUSTGUARD_CURSOR_BIN_DIR="+binDir, "TRUSTGUARD_CURSOR_DOWNLOAD_BASE="+srv.URL)
+			out, err := cmd.CombinedOutput()
+			installed, _ := filepath.Glob(filepath.Join(binDir, "trustguard-cursor-*.exe"))
+			if err != nil || len(installed) != 1 {
+				t.Fatalf("%v: installed %q, want the release\n%s", err, installed, out)
+			}
+			if got, err := os.ReadFile(installed[0]); err != nil || !bytes.Equal(got, release) {
+				t.Fatalf("installed %q, %v", got, err)
+			}
+		})
+	}
 }
