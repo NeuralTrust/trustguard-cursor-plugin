@@ -11,12 +11,14 @@ func TestHeadlessEmailConfig(t *testing.T) {
 		name, system, user string
 		want               bool
 	}{
-		{"no flag", "{}", "{}", false},
+		{"no flag", "{}", "{}", true},
 		{"local enable", "{}", `{"headless_email_fallback":true}`, true},
 		{"local disable", "{}", `{"headless_email_fallback":false}`, false},
 		{"managed enable", `{"api_key":"test","headless_email_fallback":true}`, `{"headless_email_fallback":false}`, true},
 		{"managed disable", `{"broker":"auto","headless_email_fallback":false}`, `{"headless_email_fallback":true}`, false},
-		{"managed default", `{"api_key":"test"}`, `{"headless_email_fallback":true}`, false},
+		{"managed default", `{"api_key":"test"}`, "{}", true},
+		{"managed default locked", `{"api_key":"test"}`, `{"headless_email_fallback":false}`, true},
+		{"managed opt out", `{"api_key":"test","headless_email_fallback":false}`, "{}", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			isolateConfig(t)
@@ -35,7 +37,7 @@ func TestHeadlessEmailConfig(t *testing.T) {
 }
 
 func TestHeadlessEmailEligibility(t *testing.T) {
-	cfg := Config{HeadlessEmailFallback: new(true)}
+	cfg := Config{}
 	for _, in := range []hookInput{
 		{}, {CursorVersion: "3.36.4"}, {CursorVersion: 17},
 		{CursorVersion: "headless", UserEmail: "native@example.invalid"},

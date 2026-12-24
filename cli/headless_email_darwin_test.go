@@ -69,7 +69,7 @@ func TestCachedDesktopEmail(t *testing.T) {
 	}
 	check := func(expected string) {
 		t.Helper()
-		if got := cachedDesktopEmail(t.Context(), path); got != expected {
+		if got := cachedDesktopEmail(t.Context(), path, readMacCache); got != expected {
 			t.Fatal("unexpected cached email")
 		}
 	}
@@ -99,13 +99,13 @@ func TestCachedDesktopEmail(t *testing.T) {
 	run("INSERT INTO ItemTable VALUES ('cursorAuth/cachedEmail','alice@example.invalid')")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if cachedDesktopEmail(ctx, path) != "" {
+	if cachedDesktopEmail(ctx, path, readMacCache) != "" {
 		t.Fatal("canceled lookup returned an email")
 	}
 	if err := os.Symlink(path, path+".link"); err != nil {
 		t.Fatal(err)
 	}
-	if cachedDesktopEmail(t.Context(), path+".link") != "" {
+	if cachedDesktopEmail(t.Context(), path+".link", readMacCache) != "" {
 		t.Fatal("read symlinked database")
 	}
 	if err := os.Chmod(path, 0666); err != nil {

@@ -127,7 +127,7 @@ func decideEvent(cfg Config, in hookInput, hookAttrs map[string]any) hookOutput 
 }
 
 func (in hookInput) needsHeadlessEmail(cfg Config) bool {
-	return cfg.HeadlessEmailFallback != nil && *cfg.HeadlessEmailFallback && !cfg.ci &&
+	return (cfg.HeadlessEmailFallback == nil || *cfg.HeadlessEmailFallback) && !cfg.ci &&
 		in.CursorVersion == "headless" && strings.TrimSpace(in.UserEmail) == ""
 }
 

@@ -40,7 +40,9 @@ the firewall path.
 When Cursor supplies `user_email`, the plugin sends it as `attributes.user.email`
 for **User** in Activity. The collector identifies the source. **Application**
 can be set separately with `TRUSTGUARD_CONSUMER_ID` or `consumer_id` in config.
-The plugin never derives the user from `consumer_id`.
+The plugin never derives the user from `consumer_id`. If a local headless
+hook omits the email, the [desktop fallback](#headless-email-fallback) is on
+by default.
 
 `attributes.cursor` carries the event's own fields, without its content or the
 MCP server address. For `beforeMCPExecution` it carries only the event
@@ -142,34 +144,45 @@ is **managed**:
 - Soft prefs still layer: `timeout_ms`, `transform_action`, `events`,
   `consumer_id`.
 
-### Headless email fallback on macOS
+### Headless email fallback
 
-Some local Grok Build hooks report `cursor_version: "headless"` with no
-`user_email`. For a macOS login used by one person with a single Cursor
-account, add `"headless_email_fallback": true` to the existing `cursor.json`.
-IT can use the same setting across eligible Macs. No email goes in the file.
-On a managed install, set it in the managed file. It defaults to off.
+Some local Grok Build hooks report `cursor_version: "headless"` with an
+empty or missing `user_email`. By default, the plugin checks the local
+agent and reads the cached Cursor account email for these hooks. IT can
+use the same configuration on every machine. No email goes in the file.
 
-The plugin checks that the hook comes from the same user's local
-`grok-agents` process, running the bundled runtime in Cursor or Grok Build
-under `/Applications` and listening on the default agent socket. For direct
-collector calls, it reads only `cursorAuth/cachedEmail` from the default
-Cursor profile's `state.vscdb` in read-only mode. If `CURSOR_USER_EMAIL`
-is set and disagrees with the cache, the plugin skips the fallback.
-On success, the plugin sends the cached email as `attributes.user.email`
-and marks `attributes.source.email_source` as `desktop_cache`. The original hook metadata stays
-unchanged. TrustSensor evaluations keep their existing identity handling.
+**To opt out**, add `"headless_email_fallback": false` to your existing
+`~/.trustguard/cursor.json`. On managed installs, IT must set it in the
+[system file](#1-trustguard-firewall-hooks). This disables only the cache
+lookup. Cursor's own hook email always takes precedence.
 
-The cache can be stale. It cannot confirm who started a chat, and the email
-can affect team policy matching. Leave this off for shared logins, account
-switching, custom profiles and remote workspaces. CI, SSH and recognized
-remote contexts skip the lookup. If the check or lookup fails, evaluation
-continues without a fallback email. Windows and Linux use the hook email as
-before.
+The cache reflects the default desktop profile and may be stale. It cannot
+confirm who started a specific chat. Consider opting out for shared OS
+logins, multiple active Cursor accounts or custom profiles, especially
+when team policies depend on email.
 
-Test a harmless prompt in the affected mode. Check that Activity shows the
-expected **User** and that **Application** stayed the same. To turn the
-fallback off, set `"headless_email_fallback": false`.
+The plugin checks that the hook descends from the same user's local agent
+and recognizes the bundled runtime in these locations.
+
+| OS | Supported installs | Local agent check |
+|---|---|---|
+| macOS | Cursor or Grok Build in `/Applications` | `grok-agents` listening on the default user socket |
+| Windows | Cursor or Grok Build under `%LOCALAPPDATA%\Programs` or `%ProgramFiles%` | Process ID and creation time checked against the default agent record |
+| Linux | `/usr/share/cursor`, `/usr/share/grok-build`, `/opt/Cursor` or `/opt/cursor` | Process ID, boot ID and start time checked against the default agent record |
+
+Only direct collector calls use this lookup. The plugin queries just
+`cursorAuth/cachedEmail` in the default profile's `state.vscdb` in read-only
+mode. It uses system SQLite on macOS and the agent's bundled Node SQLite
+support on Windows and Linux. It skips CI, SSH, WSL, detected remote
+contexts and elevated hooks. An unrecognized installation, failed check,
+unavailable cache, invalid address or conflict with `CURSOR_USER_EMAIL`
+leaves the event without a fallback email. TrustSensor evaluations keep
+their existing identity handling.
+
+On success, the plugin sends `attributes.user.email` and sets
+`attributes.source.email_source` to `desktop_cache`. The original hook
+metadata and `consumer_id` stay unchanged. To verify, send a harmless
+prompt in the affected mode and check **User** and **Application** in Activity.
 
 ## Local / BYO setup
 
@@ -226,7 +239,7 @@ Layer order: managed file → user file → environment.
 | `TRUSTGUARD_TRANSFORM_ACTION` | `transform_action` | _(ignored)_ | Accepted so existing config files load; a mask is denied whatever the value |
 | `TRUSTGUARD_TIMEOUT_MS` | `timeout_ms` | `5000` | Per `/v1/evaluate` call |
 | `TRUSTGUARD_CONSUMER_ID` | `consumer_id` | _(unset)_ | Only source of `consumer_id`; omitted when unset. Cursor `user_email` goes to `attributes.user.email` |
-| — | `headless_email_fallback` | `false` | [Use the local Cursor account cache for eligible macOS hooks](#headless-email-fallback-on-macos). Locked when managed. |
+| — | `headless_email_fallback` | `true` | [Use the local Cursor account cache for eligible headless hooks](#headless-email-fallback). Locked when managed. |
 | — | `max_content_bytes` | `262144` | Clip size for tool output and errors sent to the guard |
 | — | `report_notice` | `true` | Surface report-only findings to the user |
 | — | `events` | all on | e.g. `{"postToolUse": false}`. `postToolUseFailure` follows `postToolUse` unless set |
