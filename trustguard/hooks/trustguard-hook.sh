@@ -1,7 +1,7 @@
 #!/bin/sh
 # Bootstrap for the TrustGuard Cursor plugin (macOS/Linux).
 #
-# Cursor invokes this script on each hook event. It executes trustguard-cursor
+# trustguard-hook.cmd runs it on each hook event. It executes trustguard-cursor
 # from the PATH when present (manual/MDM installs win); otherwise it installs
 # the pinned release for this OS/arch into ~/.trustguard/bin in the background,
 # verifying its SHA-256 against the table below, and evaluates from the next

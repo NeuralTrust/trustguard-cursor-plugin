@@ -83,6 +83,7 @@ class DevReleaseTest(unittest.TestCase):
         })
         with tarfile.open(dist / (prefix + "plugin.tar.gz")) as archive:
             files = {f.name: archive.extractfile(f).read() for f in archive if f.isfile()}
+            executable = {f.name for f in archive if f.mode & 0o100}
         tracked = self.command("git", "ls-files", ".cursor-plugin/marketplace.json", "trustguard", "LICENSE")
         self.assertEqual(files, {p: (self.root / p).read_bytes() for p in tracked.splitlines()})
         self.assertEqual(json.loads(files[".cursor-plugin/marketplace.json"])["name"], "neuraltrust-dev")
@@ -98,6 +99,9 @@ class DevReleaseTest(unittest.TestCase):
             "beforeSubmitPrompt", "preToolUse", "beforeMCPExecution", "postToolUse", "postToolUseFailure",
         })
         self.assertIn("--paired-mcp", hooks["preToolUse"][0]["command"])
+        for (hook,) in hooks.values():
+            # Each entry point must be executable in the packaged plugin.
+            self.assertIn("trustguard/" + hook["command"].split()[0].removeprefix("./"), executable)
 
 
 if __name__ == "__main__":

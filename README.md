@@ -112,7 +112,7 @@ Stable release planning ignores Dev tags.
 
 The archive contains the `neuraltrust-dev` marketplace manifest, license and
 complete `trustguard/` plugin, displayed as **NeuralTrust (DEV)**. It keeps
-the four hooks, TrustGate MCP variables, setup skill and assets. Enable
+the five hooks, TrustGate MCP variables, setup skill and assets. Enable
 only one copy of the plugin. Cursor can load local and marketplace copies
 together. The bootstrap prefers an existing `trustguard-cursor` on `PATH`,
 so verify the binary version as well as the plugin version.

@@ -243,15 +243,23 @@ trustguard/
 ├── assets/logo.svg
 ├── hooks/
 │   ├── hooks.json               # beforeSubmitPrompt, preToolUse, beforeMCPExecution, postToolUse, postToolUseFailure
-│   ├── trustguard-hook.sh       # macOS / Linux (+ Git Bash)
-│   ├── trustguard-hook.cmd      # Windows entry
+│   ├── trustguard-hook.cmd      # entry on every OS
+│   ├── trustguard-hook.sh       # macOS / Linux bootstrap
 │   └── trustguard-hook.ps1      # Windows bootstrap
 └── skills/setup-trustguard/     # guided setup (firewall + MCP)
 ```
 
-The hook command is a polyglot —
-`sh ./hooks/trustguard-hook.sh || ./hooks/trustguard-hook.cmd` — so one
-`hooks.json` works on every OS.
+Every hook runs one file, `./hooks/trustguard-hook.cmd`, so one `hooks.json`
+works on every OS. A POSIX shell runs its first line, which starts
+`trustguard-hook.sh`. Windows runs the rest, which starts `trustguard-hook.ps1`
+and passes `--paired-mcp` on as `-PairedMCP`.
+
+Keep it a single command. Some Cursor runners append the event as a heredoc.
+With `a || b`, that input goes only to `b`. Other runners pipe the event to the
+command. Windows PowerShell 5.1 cannot parse `||`.
+
+On macOS and Linux, preserve the executable bit on `trustguard-hook.cmd`
+when copying the plugin so the shell can start the hook.
 
 ## Developing this repo
 

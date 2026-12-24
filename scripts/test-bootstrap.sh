@@ -64,4 +64,14 @@ chmod 0755 "$tmp/cached/trustguard-cursor-$version"
 expect "cached binary runs when fail_mode is closed" "evaluated" \
   "$(boot_run TRUSTGUARD_FAIL_MODE=closed TRUSTGUARD_CURSOR_BIN_DIR="$tmp/cached")"
 
+# hooks.json runs the .cmd, whose POSIX half must keep the bootstrap's answers.
+boot="${boot%.sh}.cmd"
+expect "entry allows by default" "$allow" "$(boot_run)"
+expect "entry denies when fail_mode is closed" "$deny" "$(boot_run TRUSTGUARD_FAIL_MODE=closed)"
+expect "entry runs the cached binary" "evaluated" "$(boot_run TRUSTGUARD_CURSOR_BIN_DIR="$tmp/cached")"
+# Cursor blocks on exit code 2, which is also what a crashed Go binary returns.
+printf '#!/bin/sh\nexit 2\n' > "$tmp/cached/trustguard-cursor-$version"
+expect "entry allows when the binary fails without answering" "$allow" \
+  "$(boot_run TRUSTGUARD_CURSOR_BIN_DIR="$tmp/cached")"
+
 echo "bootstrap: all checks passed"
