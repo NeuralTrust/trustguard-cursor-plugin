@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -163,7 +164,33 @@ func TestEvaluateStatusError(t *testing.T) {
 	}
 }
 
-func TestPackagedMCPLauncher(t *testing.T) {
+// cursorDelivery is a way Cursor hands a hook its event: the script it runs is
+// the command from hooks.json between before and after.
+type cursorDelivery struct {
+	name, before, after string
+	stdin               bool
+}
+
+// cursorDeliveries returns the ways Cursor CLI 2026.12.23 and Grok Build 3.36.4
+// have on this OS.
+func cursorDeliveries(event, eventFile string) []cursorDelivery {
+	if runtime.GOOS != "windows" {
+		return []cursorDelivery{
+			{name: "heredoc", after: " <<'CURSOR_HOOK_EOF'\n" + event + "\nCURSOR_HOOK_EOF"},
+			{name: "stdin", stdin: true},
+		}
+	}
+	status := "; exit $LASTEXITCODE"
+	return []cursorDelivery{
+		// With this encoding Windows PowerShell also puts a byte order mark before
+		// the event it pipes, which the launcher has to drop.
+		{name: "here-string", before: "$OutputEncoding = [System.Text.Encoding]::UTF8; @'\n" + event + "\n'@ | & ", after: status},
+		{name: "file", before: "$OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-Content -LiteralPath '" +
+			strings.ReplaceAll(eventFile, "'", "''") + "' -Raw -Encoding UTF8 | & { $input | ", after: " }" + status},
+	}
+}
+
+func TestPackagedHookCommands(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "trustguard-cursor")
 	if runtime.GOOS == "windows" {
@@ -174,12 +201,25 @@ func TestPackagedMCPLauncher(t *testing.T) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("TRUSTGUARD_CURSOR_BIN_DIR", dir)
-	const input = `{"tool_name":"réunion東京"}` + "\n"
-	payload := filepath.Join(dir, "payload.json")
-	if err := os.WriteFile(payload, []byte(input), 0o600); err != nil {
+	// If the launchers missed the fixture, they must not fetch a release either.
+	t.Setenv("TRUSTGUARD_CURSOR_DOWNLOAD_BASE", "http://127.0.0.1:9")
+
+	// Cursor runs the command from the plugin's folder, which can have a space in
+	// its path. The plugin ships with LF, which a Windows checkout can turn into CRLF.
+	pluginDir := filepath.Join(dir, "plugin folder")
+	if err := os.CopyFS(pluginDir, os.DirFS(filepath.Join("..", "trustguard"))); err != nil {
 		t.Fatal(err)
 	}
-	pluginDir := filepath.Join("..", "trustguard")
+	for _, name := range []string{"trustguard-hook.cmd", "trustguard-hook.ps1", "trustguard-hook.sh"} {
+		path := filepath.Join(pluginDir, "hooks", name)
+		raw, err := os.ReadFile(path)
+		if err == nil {
+			err = os.WriteFile(path, bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n")), 0o755)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	raw, err := os.ReadFile(filepath.Join(pluginDir, "hooks", "hooks.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -190,64 +230,99 @@ func TestPackagedMCPLauncher(t *testing.T) {
 	if err := json.Unmarshal(raw, &manifest); err != nil {
 		t.Fatal(err)
 	}
-	// Cursor runs hook commands through PowerShell on Windows: pwsh when it is
-	// installed, Windows PowerShell otherwise.
-	shells := []string{"sh"}
+
+	// Cursor runs hook commands in the person's bash or zsh on macOS and Linux. On
+	// Windows it runs them in pwsh when it is installed, Windows PowerShell otherwise.
+	shells, flags := []string{"sh", "bash", "zsh"}, []string{"-c"}
 	if runtime.GOOS == "windows" {
-		shells = []string{"powershell"}
-		if _, err := exec.LookPath("pwsh"); err == nil {
-			shells = append(shells, "pwsh")
+		shells, flags = []string{"powershell", "pwsh"}, []string{"-NoProfile", "-NonInteractive", "-Command"}
+	}
+	shells = slices.DeleteFunc(shells, func(shell string) bool {
+		_, err := exec.LookPath(shell)
+		return err != nil
+	})
+	if len(shells) == 0 {
+		t.Fatal("expected a shell to run the hooks in")
+	}
+
+	// runAll runs the hook's command with the event in every shell and delivery, and
+	// checks that each run starts the binary exactly once.
+	runAll := func(t *testing.T, hook, event string, check func(t *testing.T, stdout string, status int)) {
+		if len(manifest.Hooks[hook]) != 1 {
+			t.Fatalf("expected one packaged %s hook", hook)
+		}
+		command := manifest.Hooks[hook][0].Command
+		eventFile := filepath.Join(t.TempDir(), "payload.json")
+		if err := os.WriteFile(eventFile, []byte(event), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, shell := range shells {
+			for _, delivery := range cursorDeliveries(event, eventFile) {
+				t.Run(shell+"/"+delivery.name, func(t *testing.T) {
+					cmd := exec.Command(shell, append(slices.Clone(flags), delivery.before+command+delivery.after)...)
+					if delivery.stdin {
+						cmd.Stdin = strings.NewReader(event)
+					}
+					cmd.Dir = pluginDir
+					trace := filepath.Join(t.TempDir(), "trace")
+					cmd.Env = append(os.Environ(), "TRUSTGUARD_TEST_LAUNCHER_TRACE="+trace)
+					var stdout, stderr strings.Builder
+					cmd.Stdout, cmd.Stderr = &stdout, &stderr
+					err := cmd.Run()
+					calls, _ := os.ReadFile(trace)
+					t.Logf("%v\nstdout: %q\nstderr: %s\nlauncher: %q", err, stdout.String(), stderr.String(), calls)
+					if n := bytes.Count(calls, []byte("\n")); n != 1 {
+						t.Fatalf("the hook started the binary %d times, want once", n)
+					}
+					check(t, stdout.String(), cmd.ProcessState.ExitCode())
+				})
+			}
 		}
 	}
-	for _, event := range []string{"beforeMCPExecution", "preToolUse"} {
-		for _, shell := range shells {
-			t.Run(event+"/"+shell, func(t *testing.T) {
-				entries := manifest.Hooks[event]
-				if len(entries) != 1 {
-					t.Fatal("expected one packaged hook")
-				}
-				command := entries[0].Command
-				cmd := exec.Command("sh", "-c", command)
-				cmd.Stdin = strings.NewReader(input)
-				if shell != "sh" {
-					// Cursor pipes the event file into the command from a script
-					// block, so stdin stays empty. Only the launcher after " || "
-					// runs, since Windows PowerShell cannot parse the operator.
-					// Windows PowerShell also puts a byte order mark before the
-					// event it pipes, which the launcher has to drop.
-					_, windows, ok := strings.Cut(command, " || ")
-					if !ok {
-						t.Fatal("expected the Windows launcher")
-					}
-					script := "$OutputEncoding = [System.Text.Encoding]::UTF8; Get-Content -LiteralPath '" +
-						strings.ReplaceAll(payload, "'", "''") + "' -Raw -Encoding UTF8 | & { $input | " + windows + " }"
-					cmd = exec.Command(shell, "-NoProfile", "-NonInteractive", "-Command", script)
-				}
-				cmd.Dir = pluginDir
-				trace := filepath.Join(t.TempDir(), "trace")
-				cmd.Env = append(os.Environ(), "TRUSTGUARD_TEST_LAUNCHER_TRACE="+trace)
-				var stderr strings.Builder
-				cmd.Stderr = &stderr
-				stdout, err := cmd.Output()
-				received, _ := os.ReadFile(trace)
-				if err != nil {
-					t.Fatalf("%v\nstdout: %q\nstderr: %s\nlauncher: %q", err, stdout, stderr.String(), received)
-				}
+
+	want := map[string][]string{
+		"beforeSubmitPrompt": {"hook"},
+		"preToolUse":         {"hook", "--paired-mcp"},
+		"beforeMCPExecution": {"hook"},
+		"postToolUse":        {"hook"},
+		"postToolUseFailure": {"hook"},
+	}
+	if len(manifest.Hooks) != len(want) {
+		t.Fatalf("expected %d packaged hooks, got %d", len(want), len(manifest.Hooks))
+	}
+	for hook, args := range want {
+		t.Run(hook, func(t *testing.T) {
+			event := `{"hook_event_name":"` + hook + `","tool_name":"réunion東京"}`
+			runAll(t, hook, event, func(t *testing.T, stdout string, status int) {
 				var got struct {
-					Args  []string
-					Event map[string]string
+					Permission string
+					Args       []string
+					Event      json.RawMessage
 				}
-				if json.Unmarshal(stdout, &got) != nil || got.Event["tool_name"] != "réunion東京" {
-					t.Fatalf("expected the UTF-8 event to round-trip through the packaged launcher\nstdout: %q\nstderr: %s\nlauncher: %q", stdout, stderr.String(), received)
+				if err := json.Unmarshal([]byte(stdout), &got); err != nil || got.Permission != permissionDeny || status != 0 {
+					t.Fatalf("status %d, want the binary's block to arrive", status)
 				}
-				want := []string{"hook"}
-				if event == "preToolUse" {
-					want = append(want, "--paired-mcp")
+				if string(got.Event) != event {
+					t.Fatalf("the binary read %s, want the UTF-8 event unchanged", got.Event)
 				}
-				if !slices.Equal(got.Args, want) {
-					t.Fatalf("unexpected packaged hook arguments: %q", got.Args)
+				if !slices.Equal(got.Args, args) {
+					t.Fatalf("the binary got arguments %q, want %q", got.Args, args)
 				}
 			})
-		}
+		})
 	}
+
+	// When the binary exits non-zero without an answer, the POSIX half allows
+	// explicitly and the Windows half passes the status on to Cursor.
+	t.Run("unreadable event", func(t *testing.T) {
+		wantStdout, wantStatus := `{"continue":true,"permission":"allow"}`, 0
+		if runtime.GOOS == "windows" {
+			wantStdout, wantStatus = "", 1
+		}
+		runAll(t, "preToolUse", "{", func(t *testing.T, stdout string, status int) {
+			if strings.TrimSpace(stdout) != wantStdout || status != wantStatus {
+				t.Fatalf("status %d, want %d and %q", status, wantStatus, wantStdout)
+			}
+		})
+	})
 }

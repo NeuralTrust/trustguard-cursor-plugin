@@ -1,9 +1,14 @@
-:; printf '{"continue":true,"permission":"allow"}\n'; exit 0
+:; sh "${0%/*}/trustguard-hook.sh" "$@" || printf '{"continue":true,"permission":"allow"}\n'; exit 0
 @echo off
-rem Windows entry point for the TrustGuard Cursor plugin hooks. The first line
-rem is the POSIX half of the polyglot: unix only reaches this file when
-rem trustguard-hook.sh exited non-zero without answering, so it fails open
-rem rather than handing Cursor an empty stdout. cmd.exe reads it as a label
-rem and continues here.
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0trustguard-hook.ps1" %*
+rem Entry point for the TrustGuard Cursor plugin hooks on every OS. hooks.json runs
+rem only this file: Cursor appends the event to the command as a heredoc, or pipes
+rem it in, so in a compound command only one side would receive it.
+rem
+rem The first line is the POSIX half of the polyglot. It runs trustguard-hook.sh and,
+rem if that exits non-zero without answering, fails open rather than handing Cursor
+rem an empty stdout. cmd.exe reads that line as a label and continues here.
+setlocal
+set "hook_args=%*"
+if "%~1"=="--paired-mcp" set "hook_args=-PairedMCP"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0trustguard-hook.ps1" %hook_args%
 exit /b %errorlevel%
