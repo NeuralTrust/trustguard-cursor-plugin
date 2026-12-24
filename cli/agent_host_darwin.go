@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -20,6 +21,13 @@ func localAgentHost(ctx context.Context, home string) bool {
 			return false
 		}
 		switch fields[2] {
+		case "sh":
+			// zsh can report the packaged launcher's interpreter as just "sh".
+			// Check the executable before walking past a bare process name.
+			if path := processPath(pid); path != "/bin/sh" && path != "/bin/bash" {
+				return false
+			}
+			fallthrough
 		case "/bin/sh", "/bin/zsh", "/bin/bash", "/usr/bin/env":
 			pid, err = strconv.Atoi(fields[1])
 			if err != nil {
@@ -35,9 +43,13 @@ func localAgentHost(ctx context.Context, home string) bool {
 	return false
 }
 
+var macAgentRuntimes = []string{
+	"/Applications/Grok Build.app/Contents/Resources/app/resources/helpers/node",
+	"/Applications/Cursor.app/Contents/Resources/app/resources/helpers/node",
+}
+
 func bundledAgentRuntime(path string) bool {
-	const node = "/Contents/Resources/app/resources/helpers/node"
-	return path == "/Applications/Grok Build.app"+node || path == "/Applications/Cursor.app"+node
+	return slices.Contains(macAgentRuntimes, path)
 }
 
 const (
