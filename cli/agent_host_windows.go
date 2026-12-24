@@ -17,7 +17,7 @@ func localProfile(home, dir string) bool {
 	if err != nil {
 		return false
 	}
-	defer token.Close()
+	defer func() { _ = token.Close() }()
 	var elevated, size uint32
 	if syscall.GetTokenInformation(token, syscall.TokenElevation, (*byte)(unsafe.Pointer(&elevated)), 4, &size) != nil || elevated != 0 {
 		return false
@@ -44,7 +44,7 @@ func currentSID() string {
 	if err != nil {
 		return ""
 	}
-	defer token.Close()
+	defer func() { _ = token.Close() }()
 	return tokenSID(token)
 }
 
@@ -57,7 +57,7 @@ func ownedFile(path string, fi os.FileInfo) bool {
 	if err != nil {
 		return false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	owner, err := objectOwnerSID(syscall.Handle(f.Fd()), seFileObject)
 	return err == nil && owner != "" && owner == currentSID()
 }
@@ -67,7 +67,7 @@ func agentRuntime(ctx context.Context, record daemonRecord, written time.Time) s
 	if err != nil {
 		return ""
 	}
-	defer syscall.CloseHandle(snapshot)
+	defer func() { _ = syscall.CloseHandle(snapshot) }()
 	var entry syscall.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
 	parents := make(map[int]int)
@@ -99,12 +99,12 @@ func processImage(pid int, sid string) (string, time.Time) {
 	if err != nil {
 		return "", time.Time{}
 	}
-	defer syscall.CloseHandle(handle)
+	defer func() { _ = syscall.CloseHandle(handle) }()
 	var token syscall.Token
 	if syscall.OpenProcessToken(handle, syscall.TOKEN_QUERY, &token) != nil {
 		return "", time.Time{}
 	}
-	defer token.Close()
+	defer func() { _ = token.Close() }()
 	if sid == "" || tokenSID(token) != sid {
 		return "", time.Time{}
 	}

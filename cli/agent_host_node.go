@@ -28,7 +28,7 @@ func desktopReader(ctx context.Context, home string) cacheReader {
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.LimitReader(f, 4097))
 	var record daemonRecord
 	if err != nil || len(data) > 4096 || json.Unmarshal(data, &record) != nil || !record.Built || record.PID <= 1 {

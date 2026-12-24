@@ -35,13 +35,13 @@ func TestAgentListener(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(dir)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	path := filepath.Join(dir, "daemon.sock")
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	t.Cleanup(func() { _ = ln.Close() })
 	if !hasAgentListener(t.Context(), os.Getpid(), path) || hasAgentListener(t.Context(), os.Getpid(), path+".other") {
 		t.Fatal("expected only the exact listening socket")
 	}
