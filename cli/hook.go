@@ -20,9 +20,8 @@ type hookInput struct {
 	ConversationID string   `json:"conversation_id"`
 	GenerationID   string   `json:"generation_id"`
 	WorkspaceRoots []string `json:"workspace_roots"`
-	// UserEmail is the Cursor-authenticated account. Used for consumer_id when
-	// consumer_id is not set in config (MDM / TRUSTGUARD_CONSUMER_ID).
-	UserEmail string `json:"user_email"`
+	UserEmail      string   `json:"user_email"`
+	CursorVersion  any      `json:"cursor_version"`
 
 	// beforeSubmitPrompt
 	Prompt string `json:"prompt"`
@@ -109,9 +108,13 @@ func decideEvent(cfg Config, in hookInput, hookAttrs map[string]any) hookOutput 
 		return allowOutput(in)
 	}
 
+	client := newGuardClient(cfg)
+	if in.needsHeadlessEmail(cfg) {
+		client.fallbackEmail = localHeadlessEmail
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.timeout())
 	defer cancel()
-	res, err := newGuardClient(cfg).Evaluate(ctx, req)
+	res, err := client.Evaluate(ctx, req)
 	if errors.Is(err, errNoKey) {
 		// Unconfigured installs must never brick the editor: allow and say why.
 		logf("TRUSTGUARD_API_KEY missing and no TrustSensor broker; allowing %s without evaluation", in.HookEventName)
@@ -121,6 +124,11 @@ func decideEvent(cfg Config, in hookInput, hookAttrs map[string]any) hookOutput 
 		return failModeOutput(cfg, in, err)
 	}
 	return toHookOutput(in, applyVerdict(cfg, res))
+}
+
+func (in hookInput) needsHeadlessEmail(cfg Config) bool {
+	return cfg.HeadlessEmailFallback != nil && *cfg.HeadlessEmailFallback && !cfg.ci &&
+		in.CursorVersion == "headless" && strings.TrimSpace(in.UserEmail) == ""
 }
 
 // buildEvaluateRequest maps one Cursor event onto the /v1/evaluate contract.

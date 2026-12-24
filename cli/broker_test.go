@@ -4,12 +4,14 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -47,6 +49,35 @@ func fakeBroker(t *testing.T, answer string) (string, *[]brokerRequest) {
 		}
 	}()
 	return path, got
+}
+
+func TestHeadlessEmailOnlyAfterBrokerDeclines(t *testing.T) {
+	for _, served := range []bool{false, true} {
+		reply := `{"v":1,"ok":false,"error":"not_configured"}`
+		if served {
+			reply = `{"v":1,"ok":true,"status":200,"body":{"status":"allow"}}`
+		}
+		endpoint, got := fakeBroker(t, reply)
+		srv, captured := stubGuard(t, EvaluateResponse{Status: "allow"})
+		cfg := brokerConfig(endpoint, srv.URL, "tgk_test")
+		req, _ := buildEvaluateRequest(cfg, hookInput{HookEventName: "beforeSubmitPrompt", Prompt: "hello"}, nil)
+		c := newGuardClient(cfg)
+		c.fallbackEmail = func(context.Context) string {
+			if served {
+				t.Fatal("broker handled event must not read desktop cache")
+			}
+			return "person@example.invalid"
+		}
+		if _, err := c.Evaluate(t.Context(), req); err != nil {
+			t.Fatal(err)
+		}
+		if len(*got) != 1 || strings.Contains(string((*got)[0].Body), "person@example.invalid") {
+			t.Fatal("unexpected broker request")
+		}
+		if !served && userEmailAttr(t, captured) != "person@example.invalid" {
+			t.Fatal("missing email on direct evaluation")
+		}
+	}
 }
 
 func brokerConfig(endpoint, dataURL, key string) Config {

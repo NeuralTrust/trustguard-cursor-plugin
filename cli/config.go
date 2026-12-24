@@ -35,7 +35,8 @@ type Config struct {
 	// ConsumerID is set only by MDM / TRUSTGUARD_CONSUMER_ID. When empty the
 	// evaluate request omits consumer_id; the account email still travels in
 	// attributes.user.email.
-	ConsumerID string `json:"consumer_id"`
+	ConsumerID            string `json:"consumer_id"`
+	HeadlessEmailFallback *bool  `json:"headless_email_fallback"`
 	// Events disables individual hook events, e.g. {"postToolUse": false}.
 	Events map[string]bool `json:"events"`
 	// Broker is "auto" (default): when the TrustSensor endpoint agent serves
@@ -140,6 +141,9 @@ func applyOverlay(cfg *Config, overlay Config) {
 	}
 	if overlay.BrokerEndpoint != "" && !cfg.managed {
 		cfg.BrokerEndpoint = overlay.BrokerEndpoint
+	}
+	if overlay.HeadlessEmailFallback != nil && !cfg.managed {
+		cfg.HeadlessEmailFallback = overlay.HeadlessEmailFallback
 	}
 	if overlay.TransformAction != "" {
 		cfg.TransformAction = overlay.TransformAction

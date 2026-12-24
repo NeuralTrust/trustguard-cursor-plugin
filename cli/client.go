@@ -64,8 +64,9 @@ type guardClient struct {
 	baseURL string
 	apiKey  string
 	// broker is the TrustSensor broker's endpoint; empty when the broker is off.
-	broker string
-	http   *http.Client
+	broker        string
+	http          *http.Client
+	fallbackEmail func(context.Context) string
 }
 
 func newGuardClient(cfg Config) *guardClient {
@@ -83,11 +84,13 @@ func newGuardClient(cfg Config) *guardClient {
 // (auth, validation, rate limit, outage) or broker failure is returned as an
 // error so the caller applies the configured fail mode.
 func (c *guardClient) Evaluate(ctx context.Context, req EvaluateRequest) (*EvaluateResponse, error) {
-	raw, err := json.Marshal(req)
-	if err != nil {
-		return nil, fmt.Errorf("encode evaluate request: %w", err)
-	}
+	var raw []byte
+	var err error
 	if c.broker != "" {
+		raw, err = json.Marshal(req)
+		if err != nil {
+			return nil, fmt.Errorf("encode evaluate request: %w", err)
+		}
 		res, err := viaBroker(ctx, c.broker, raw)
 		if !errors.Is(err, errNoBroker) {
 			return res, err
@@ -95,6 +98,19 @@ func (c *guardClient) Evaluate(ctx context.Context, req EvaluateRequest) (*Evalu
 	}
 	if c.apiKey == "" {
 		return nil, errNoKey
+	}
+	if c.fallbackEmail != nil {
+		if email := c.fallbackEmail(ctx); email != "" {
+			stampUserEmail(req.Attributes, email)
+			req.Attributes["source"].(map[string]any)["email_source"] = "desktop_cache"
+			raw = nil
+		}
+	}
+	if raw == nil {
+		raw, err = json.Marshal(req)
+		if err != nil {
+			return nil, fmt.Errorf("encode evaluate request: %w", err)
+		}
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/v1/evaluate", bytes.NewReader(raw))
 	if err != nil {

@@ -28,7 +28,7 @@ Look for the managed config file:
 
 If it exists and contains an `api_key`, setup is already done by IT. Tell the
 user their org firewall is managed — they cannot (and should not) override
-`api_key`, `data_url` or `fail_mode`. Skip to step 3 (verify). Soft prefs such
+`api_key`, `data_url`, `fail_mode` or `headless_email_fallback`. Skip to step 4 (verify). Soft prefs such
 as `timeout_ms` can live in `~/.trustguard/cursor.json`. `transform_action` is
 accepted and ignored.
 
@@ -99,6 +99,12 @@ as untrusted.
 Attribution sends the Cursor `user_email` as `attributes.user.email` when Cursor
 provides it; `consumer_id` is sent only when `consumer_id` /
 `TRUSTGUARD_CONSUMER_ID` is set.
+
+If User is blank for local macOS headless hooks, explain the optional
+`headless_email_fallback` setting in the plugin README. It defaults to off.
+Only recommend it for a single Cursor account per macOS login. A stale
+cached email can affect team policies. Managed installs need IT to set it.
+Verify User and Application in Activity with a new prompt.
 
 ---
 

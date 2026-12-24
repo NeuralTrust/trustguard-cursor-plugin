@@ -18,6 +18,8 @@ Marketplace of [NeuralTrust](https://neuraltrust.ai) plugins for
   `~/.cursor/plugins/local/trustguard` (`make install-local`).
 
 Full configuration lives in [`trustguard/README.md`](./trustguard/README.md).
+For macOS headless hooks that leave **User** empty in Activity, see
+[optional email fallback](./trustguard/README.md#headless-email-fallback-on-macos).
 
 ## Repository layout
 
