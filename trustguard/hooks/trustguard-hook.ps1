@@ -15,12 +15,12 @@
 
 param([switch]$InstallOnly, [switch]$PairedMCP)
 
-$Version = '0.1.11'
+$Version = '0.1.12-dev.1'
 
 # Per-arch SHA-256 of the Windows release binaries (filled per release).
 $Sha256 = @{
-    'amd64' = '164893bb265eaa83f699a8469781b24593fddd976f39a0eeb324d5a2d709ed42'
-    'arm64' = '80d45822ae9505ab791c6fe698e5ce52dd73c6380277225e77dcf3319ebf23fc'
+    'amd64' = '5e8868296063f7a4f18b870b2c6098408a8366d8ec29604d362ea34a8e71fe2f'
+    'arm64' = '66107f91c41dbf62e014e2fffca9c0aa6dd0081cbd8af0a33a778752835e762a'
 }
 
 function Invoke-Hook([string]$Exe) {
