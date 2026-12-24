@@ -1,7 +1,7 @@
 #!/bin/sh
 # Bootstrap for the TrustGuard Cursor plugin (macOS/Linux).
 #
-# Cursor invokes this script on each hook event. It executes trustguard-cursor
+# trustguard-hook.cmd runs it on each hook event. It executes trustguard-cursor
 # from the PATH when present (manual/MDM installs win); otherwise it installs
 # the pinned release for this OS/arch into ~/.trustguard/bin in the background,
 # verifying its SHA-256 against the table below, and evaluates from the next
@@ -13,17 +13,17 @@
 # workflow on every push to main.
 set -u
 
-VERSION="0.1.10"
+VERSION="0.1.11"
 BASE_URL="${TRUSTGUARD_CURSOR_DOWNLOAD_BASE:-https://github.com/NeuralTrust/trustguard-cursor-plugin/releases/download}"
 BIN_DIR="${TRUSTGUARD_CURSOR_BIN_DIR:-$HOME/.trustguard/bin}"
 
 # Per-platform SHA-256 of the release binaries (filled per release).
-SHA256_darwin_amd64="882e0c47bc8c5df179c2bcda0c1914ee3d651630b046b4c7af2b710a98571db1"
-SHA256_darwin_arm64="c30cc19cd2986184e3e4c9901a4db3bb078747d7c0c2ce8168b8d6246915e0d5"
-SHA256_linux_amd64="15d66014cdec94abda477bee8aa34e33acac4d4abe3a2807f1da2b45f732888b"
-SHA256_linux_arm64="fe4b1e60810009ffd3555745a71b348138954c6aef2f3ee8ad2e8531a1e0a481"
-SHA256_windows_amd64="aa1e064365c19d1299e5ff662751a89714384822bc36378d73bd35d01b6dffd9"
-SHA256_windows_arm64="9ed3e563379ea8ae303aca2ebd176a41d4a5d082688714a83e020f043a6c660b"
+SHA256_darwin_amd64="ddba260c961bc1c59404b31adbe63ee4fc3e4de2d6cb7c1e009c84b323a509a0"
+SHA256_darwin_arm64="85ccec17ba047d85b67fdd156d0f18cec45701a9ccefc2a449e0b0ab071ca331"
+SHA256_linux_amd64="b903fa3e7cb474d80b78c3278a529b64dd373e4b3484fcca66b66011f61bf3b8"
+SHA256_linux_arm64="acfe6f38fb59d36976fb7e65c4696c302f2d817db281678c7d49449b36f50fe5"
+SHA256_windows_amd64="164893bb265eaa83f699a8469781b24593fddd976f39a0eeb324d5a2d709ed42"
+SHA256_windows_arm64="80d45822ae9505ab791c6fe698e5ce52dd73c6380277225e77dcf3319ebf23fc"
 
 # json_field FILE KEY prints the first string value of KEY in FILE, or nothing.
 json_field() {

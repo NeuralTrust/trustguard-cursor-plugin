@@ -3,31 +3,31 @@
   "hooks": {
     "beforeSubmitPrompt": [
       {
-        "command": "sh ./hooks/trustguard-hook.sh || ./hooks/trustguard-hook.cmd",
+        "command": "./hooks/trustguard-hook.cmd",
         "timeout": 30
       }
     ],
     "preToolUse": [
       {
-        "command": "sh ./hooks/trustguard-hook.sh --paired-mcp || ./hooks/trustguard-hook.cmd -PairedMCP",
+        "command": "./hooks/trustguard-hook.cmd --paired-mcp",
         "timeout": 30
       }
     ],
     "beforeMCPExecution": [
       {
-        "command": "sh ./hooks/trustguard-hook.sh || ./hooks/trustguard-hook.cmd",
+        "command": "./hooks/trustguard-hook.cmd",
         "timeout": 30
       }
     ],
     "postToolUse": [
       {
-        "command": "sh ./hooks/trustguard-hook.sh || ./hooks/trustguard-hook.cmd",
+        "command": "./hooks/trustguard-hook.cmd",
         "timeout": 30
       }
     ],
     "postToolUseFailure": [
       {
-        "command": "sh ./hooks/trustguard-hook.sh || ./hooks/trustguard-hook.cmd",
+        "command": "./hooks/trustguard-hook.cmd",
         "timeout": 30
       }
     ]
