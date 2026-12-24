@@ -155,7 +155,7 @@ try {
     if (-not (Test-Path $lock)) {
         New-Item -ItemType Directory -Path $lock -ErrorAction SilentlyContinue | Out-Null
         Start-Process -FilePath 'powershell' -WindowStyle Hidden -ArgumentList @(
-            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-InstallOnly'
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-InstallOnly'
         )
     }
     Exit-FailOpen "trustguard-cursor $Version not installed yet; fetching it in the background"

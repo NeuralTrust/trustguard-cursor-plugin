@@ -254,13 +254,12 @@ works on every OS. A POSIX shell runs its first line, which starts
 `trustguard-hook.sh`. Windows runs the rest, which starts `trustguard-hook.ps1`
 and passes `--paired-mcp` on as `-PairedMCP`.
 
-Keep it a single command. Cursor appends the event to the command as a heredoc,
-or pipes it in, so in `a || b` only one side receives the event. Windows
-PowerShell cannot parse `||` at all.
+Keep it a single command. Some Cursor runners append the event as a heredoc.
+With `a || b`, that input goes only to `b`. Other runners pipe the event to the
+command. Windows PowerShell 5.1 cannot parse `||`.
 
-On macOS and Linux the file needs its executable bit. Without it the hook fails
-and Cursor lets the action through, so keep file modes when you copy the plugin
-with your own tooling.
+On macOS and Linux, preserve the executable bit on `trustguard-hook.cmd`
+when copying the plugin so the shell can start the hook.
 
 ## Developing this repo
 

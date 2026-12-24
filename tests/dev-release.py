@@ -100,7 +100,7 @@ class DevReleaseTest(unittest.TestCase):
         })
         self.assertIn("--paired-mcp", hooks["preToolUse"][0]["command"])
         for (hook,) in hooks.values():
-            # Cursor runs this file directly and keeps its mode when it installs the plugin.
+            # Each entry point must be executable in the packaged plugin.
             self.assertIn("trustguard/" + hook["command"].split()[0].removeprefix("./"), executable)
 
 
