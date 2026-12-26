@@ -26,11 +26,11 @@ Look for the managed config file:
 - Linux: `/etc/trustguard/cursor.json`
 - Windows: `%ProgramData%\TrustGuard\cursor.json`
 
-If it exists and contains an `api_key`, setup is already done by IT. Tell the
+If the file specifies an `api_key` or `broker`, IT manages setup. Tell the
 user their org firewall is managed — they cannot (and should not) override
-`api_key`, `data_url` or `fail_mode`. Skip to step 3 (verify). Soft prefs such
-as `timeout_ms` can live in `~/.trustguard/cursor.json`. `transform_action` is
-accepted and ignored.
+`api_key`, `data_url`, `fail_mode` or `headless_email_fallback`.
+Skip to **Verify firewall**. Soft prefs such as `timeout_ms` can live in
+`~/.trustguard/cursor.json`. `transform_action` is accepted and ignored.
 
 ### 2. Install the binary (if needed)
 
@@ -54,7 +54,7 @@ network that blocks GitHub releases):
 
 ### 3. Configure the connection (BYO / non-MDM only)
 
-Only when step 1 found no managed key. Ask the user for the data-plane URL and
+Only for unmanaged installs. Ask the user for the data-plane URL and
 the **org** Cursor collector API key (`tgk_…`) from their security/platform
 team — not a personal NeuralTrust key. Do NOT ask the user to paste the key
 into the chat — have them create the file themselves, or write a placeholder:
@@ -99,6 +99,14 @@ as untrusted.
 Attribution sends the Cursor `user_email` as `attributes.user.email` when Cursor
 provides it; `consumer_id` is sent only when `consumer_id` /
 `TRUSTGUARD_CONSUMER_ID` is set.
+
+For eligible local headless hooks on macOS, Windows and Linux, the plugin
+uses the cached Cursor account email by default when Cursor omits the email.
+Verify User and Application in Activity with a new prompt. If the OS login
+is shared or the default profile may identify a different account, explain
+how to opt out with `"headless_email_fallback": false` in `cursor.json`.
+A stale address can affect team policies. IT controls the managed setting.
+See the plugin README for supported installs and eligibility checks.
 
 ---
 

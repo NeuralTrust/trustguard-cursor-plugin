@@ -37,18 +37,22 @@ func dialBroker(_ context.Context, name string) (io.ReadWriteCloser, error) {
 	return f, nil
 }
 
-func systemOwned(h syscall.Handle) error {
+func objectOwnerSID(h syscall.Handle, kind uintptr) (string, error) {
 	var owner *syscall.SID
 	var sd uintptr
-	r, _, _ := procGetSecurityInfo.Call(uintptr(h), seKernelObject, ownerSecurityInformation,
+	r, _, _ := procGetSecurityInfo.Call(uintptr(h), kind, ownerSecurityInformation,
 		uintptr(unsafe.Pointer(&owner)), 0, 0, 0, uintptr(unsafe.Pointer(&sd)))
 	if r != 0 {
-		return fmt.Errorf("read the broker pipe's owner: %w", syscall.Errno(r))
+		return "", syscall.Errno(r)
 	}
 	defer procLocalFree.Call(sd)
-	sid, err := owner.String()
+	return owner.String()
+}
+
+func systemOwned(h syscall.Handle) error {
+	sid, err := objectOwnerSID(h, seKernelObject)
 	if err != nil {
-		return err
+		return fmt.Errorf("read the broker pipe's owner: %w", err)
 	}
 	switch sid {
 	case "S-1-5-18", "S-1-5-32-544": // SYSTEM, Administrators
