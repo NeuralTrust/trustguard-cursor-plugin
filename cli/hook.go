@@ -20,8 +20,10 @@ type hookInput struct {
 	ConversationID string   `json:"conversation_id"`
 	GenerationID   string   `json:"generation_id"`
 	WorkspaceRoots []string `json:"workspace_roots"`
-	UserEmail      string   `json:"user_email"`
-	CursorVersion  any      `json:"cursor_version"`
+	// UserEmail is the Cursor account email and takes precedence over the cache.
+	UserEmail string `json:"user_email"`
+	// Only "headless" matters. Accept other JSON types so they cannot break hook decoding.
+	CursorVersion any `json:"cursor_version"`
 
 	// beforeSubmitPrompt
 	Prompt string `json:"prompt"`
@@ -127,7 +129,7 @@ func decideEvent(cfg Config, in hookInput, hookAttrs map[string]any) hookOutput 
 }
 
 func (in hookInput) needsHeadlessEmail(cfg Config) bool {
-	return (cfg.HeadlessEmailFallback == nil || *cfg.HeadlessEmailFallback) && !cfg.ci &&
+	return cfg.headlessEmailFallback() && !cfg.ci &&
 		in.CursorVersion == "headless" && strings.TrimSpace(in.UserEmail) == ""
 }
 

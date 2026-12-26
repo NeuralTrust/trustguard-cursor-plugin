@@ -12,17 +12,27 @@ import (
 	"time"
 )
 
+const (
+	maxAgentParentDepth = 5
+	maxEmailLookupTime  = 350 * time.Millisecond
+)
+
 const emailQuery = `SELECT hex(value) AS email FROM ItemTable WHERE key='cursorAuth/cachedEmail'
 AND length(CAST(value AS BLOB)) BETWEEN 1 AND 320 LIMIT 1`
 
 type cacheReader func(context.Context, string) ([]byte, error)
 
-func localHeadlessEmail(ctx context.Context) string {
+func remoteHookEnvironment() bool {
 	remote := strings.ToLower(strings.TrimSpace(os.Getenv("CURSOR_CODE_REMOTE")))
-	if (remote != "" && remote != "false" && remote != "0") ||
+	return (remote != "" && remote != "false" && remote != "0") ||
 		os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" ||
 		os.Getenv("SSH_CLIENT") != "" || os.Getenv("WSL_DISTRO_NAME") != "" ||
-		os.Getenv("WSL_INTEROP") != "" {
+		os.Getenv("WSL_INTEROP") != ""
+}
+
+// localHeadlessEmail reads the desktop account only for a verified local agent.
+func localHeadlessEmail(ctx context.Context) string {
+	if remoteHookEnvironment() {
 		return ""
 	}
 	home, err := os.UserHomeDir()
@@ -33,7 +43,7 @@ func localHeadlessEmail(ctx context.Context) string {
 	if err != nil || !filepath.IsAbs(dir) || !localProfile(home, dir) {
 		return ""
 	}
-	budget := 350 * time.Millisecond
+	budget := maxEmailLookupTime
 	if deadline, ok := ctx.Deadline(); ok {
 		budget = min(budget, time.Until(deadline)/4)
 	}

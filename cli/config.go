@@ -35,8 +35,10 @@ type Config struct {
 	// ConsumerID is set only by MDM / TRUSTGUARD_CONSUMER_ID. When empty the
 	// evaluate request omits consumer_id; the account email still travels in
 	// attributes.user.email.
-	ConsumerID            string `json:"consumer_id"`
-	HeadlessEmailFallback *bool  `json:"headless_email_fallback"`
+	ConsumerID string `json:"consumer_id"`
+	// HeadlessEmailFallback allows a local desktop cache lookup when Cursor
+	// omits the account email. It defaults to true and is locked when managed.
+	HeadlessEmailFallback *bool `json:"headless_email_fallback"`
 	// Events disables individual hook events, e.g. {"postToolUse": false}.
 	Events map[string]bool `json:"events"`
 	// Broker is "auto" (default): when the TrustSensor endpoint agent serves
@@ -254,6 +256,10 @@ func (c *Config) eventEnabled(name string) bool {
 
 func (c *Config) reportNotice() bool {
 	return c.ReportNotice == nil || *c.ReportNotice
+}
+
+func (c *Config) headlessEmailFallback() bool {
+	return c.HeadlessEmailFallback == nil || *c.HeadlessEmailFallback
 }
 
 func looksLikeEmail(s string) string {

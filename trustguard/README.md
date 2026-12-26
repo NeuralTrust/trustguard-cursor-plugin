@@ -37,12 +37,11 @@ the firewall path.
 | Linux | `/etc/trustguard/cursor.json` |
 | Windows | `%ProgramData%\TrustGuard\cursor.json` |
 
-When Cursor supplies `user_email`, the plugin sends it as `attributes.user.email`
-for **User** in Activity. The collector identifies the source. **Application**
-can be set separately with `TRUSTGUARD_CONSUMER_ID` or `consumer_id` in config.
-The plugin never derives the user from `consumer_id`. If a local headless
-hook omits the email, the [desktop fallback](#headless-email-fallback) is on
-by default.
+Attribution sends the Cursor account email as `attributes.user.email`. The
+collector already identifies the source. `consumer_id` is only sent when set
+via `TRUSTGUARD_CONSUMER_ID` or `consumer_id` in config.
+If a local headless hook omits the email, the [desktop fallback](#headless-email-fallback)
+is on by default.
 
 `attributes.cursor` carries the event's own fields, without its content or the
 MCP server address. For `beforeMCPExecution` it carries only the event

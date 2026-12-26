@@ -11,7 +11,7 @@ import (
 )
 
 func agentRuntime(ctx context.Context, record daemonRecord, _ time.Time) string {
-	for pid, depth := os.Getppid(), 0; pid > 1 && depth < 5 && ctx.Err() == nil; depth++ {
+	for pid, depth := os.Getppid(), 0; pid > 1 && depth < maxAgentParentDepth && ctx.Err() == nil; depth++ {
 		dir := filepath.Join("/proc", strconv.Itoa(pid))
 		fi, err := os.Stat(dir)
 		if err != nil || fi.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {

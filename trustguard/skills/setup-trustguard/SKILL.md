@@ -28,9 +28,9 @@ Look for the managed config file:
 
 If the file specifies an `api_key` or `broker`, IT manages setup. Tell the
 user their org firewall is managed — they cannot (and should not) override
-`api_key`, `data_url`, `fail_mode` or `headless_email_fallback`. Skip to step 4 (verify). Soft prefs such
-as `timeout_ms` can live in `~/.trustguard/cursor.json`. `transform_action` is
-accepted and ignored.
+`api_key`, `data_url`, `fail_mode` or `headless_email_fallback`.
+Skip to **Verify firewall**. Soft prefs such as `timeout_ms` can live in
+`~/.trustguard/cursor.json`. `transform_action` is accepted and ignored.
 
 ### 2. Install the binary (if needed)
 

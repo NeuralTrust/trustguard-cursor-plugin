@@ -14,7 +14,7 @@ import (
 )
 
 func localAgentHost(ctx context.Context, home string) bool {
-	for pid, depth := os.Getppid(), 0; pid > 1 && depth < 5; depth++ {
+	for pid, depth := os.Getppid(), 0; pid > 1 && depth < maxAgentParentDepth; depth++ {
 		out, err := macCommand(ctx, "/bin/ps", "-ww", "-p", strconv.Itoa(pid), "-o", "uid=,ppid=,comm=")
 		fields := strings.Fields(string(out))
 		if err != nil || len(fields) != 3 || fields[0] != strconv.Itoa(os.Getuid()) {

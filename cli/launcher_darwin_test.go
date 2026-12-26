@@ -53,6 +53,7 @@ func TestZshHeadlessPrompt(t *testing.T) {
 		wantEmail                  bool
 	}{
 		{"stdin", "/bin/zsh", command, event, true},
+		{"remote", "/bin/zsh", "CURSOR_CODE_REMOTE=1 " + command, event, false},
 		{"heredoc", "/bin/zsh", heredoc, "", true},
 		{"eval-heredoc", "/bin/zsh", `eval "$1"`, "", true},
 		// Keep zsh in the process tree with argv[0] set to sh. Its executable
@@ -87,7 +88,7 @@ func TestZshHeadlessPrompt(t *testing.T) {
 					t.Fatal("missing desktop email or source")
 				}
 			} else if email != "" || source != nil {
-				t.Fatal("unexpected fallback through an unrecognized executable")
+				t.Fatal("unexpected email fallback")
 			}
 		})
 	}

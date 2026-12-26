@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 )
@@ -83,7 +84,19 @@ func TestHeadlessEmailWire(t *testing.T) {
 func TestHeadlessEmailSkippedWithoutKey(t *testing.T) {
 	c := newGuardClient(Config{Broker: "off"})
 	c.fallbackEmail = func(context.Context) string { t.Fatal("lookup without a collector"); return "" }
-	if _, err := c.Evaluate(t.Context(), EvaluateRequest{}); err != errNoKey {
+	req := EvaluateRequest{Attributes: map[string]any{"source": map[string]any{}}}
+	if _, err := c.Evaluate(t.Context(), req); !errors.Is(err, errNoKey) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestHeadlessEmailSkippedWithInvalidSource(t *testing.T) {
+	srv, captured := stubGuard(t, EvaluateResponse{Status: "block"})
+	c := newGuardClient(testConfig(srv.URL))
+	c.fallbackEmail = func(context.Context) string { t.Fatal("lookup with an invalid source"); return "" }
+	req := EvaluateRequest{Attributes: map[string]any{"source": "unexpected"}}
+	res, err := c.Evaluate(t.Context(), req)
+	if err != nil || res.Status != "block" || userEmailAttr(t, captured) != "" {
+		t.Fatalf("expected block without a fallback email, error %v", err)
 	}
 }

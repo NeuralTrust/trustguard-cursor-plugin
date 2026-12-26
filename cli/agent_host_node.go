@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+const maxDaemonRecordBytes = 4096
+
 type daemonRecord struct {
 	PID       int    `json:"pid"`
 	Built     bool   `json:"built"`
@@ -21,7 +23,7 @@ type daemonRecord struct {
 func desktopReader(ctx context.Context, home string) cacheReader {
 	path := filepath.Join(home, ".grok", "agent-host-daemon", "daemon.json")
 	fi, err := os.Lstat(path)
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() > 4096 || !ownedFile(path, fi) {
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxDaemonRecordBytes || !ownedFile(path, fi) {
 		return nil
 	}
 	f, err := os.Open(path)
@@ -29,9 +31,9 @@ func desktopReader(ctx context.Context, home string) cacheReader {
 		return nil
 	}
 	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, 4097))
+	data, err := io.ReadAll(io.LimitReader(f, maxDaemonRecordBytes+1))
 	var record daemonRecord
-	if err != nil || len(data) > 4096 || json.Unmarshal(data, &record) != nil || !record.Built || record.PID <= 1 {
+	if err != nil || len(data) > maxDaemonRecordBytes || json.Unmarshal(data, &record) != nil || !record.Built || record.PID <= 1 {
 		return nil
 	}
 	node := agentRuntime(ctx, record, fi.ModTime())

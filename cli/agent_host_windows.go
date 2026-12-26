@@ -75,7 +75,7 @@ func agentRuntime(ctx context.Context, record daemonRecord, written time.Time) s
 		parents[int(entry.ProcessID)] = int(entry.ParentProcessID)
 	}
 	sid := currentSID()
-	for pid, depth := parents[os.Getpid()], 0; pid > 1 && depth < 5 && ctx.Err() == nil; depth++ {
+	for pid, depth := parents[os.Getpid()], 0; pid > 1 && depth < maxAgentParentDepth && ctx.Err() == nil; depth++ {
 		exe, started := processImage(pid, sid)
 		if pid == record.PID {
 			if started.After(written) {
