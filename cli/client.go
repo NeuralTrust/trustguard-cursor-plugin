@@ -66,6 +66,8 @@ type guardClient struct {
 	// broker is the TrustSensor broker's endpoint; empty when the broker is off.
 	broker string
 	http   *http.Client
+	// fallbackEmail looks up the local account only for eligible headless hooks.
+	fallbackEmail func(context.Context) string
 }
 
 func newGuardClient(cfg Config) *guardClient {
@@ -82,12 +84,15 @@ func newGuardClient(cfg Config) *guardClient {
 // (errNoKey without one). Detections come back as HTTP 200; any non-200
 // (auth, validation, rate limit, outage) or broker failure is returned as an
 // error so the caller applies the configured fail mode.
+// Only direct collector calls use the email fallback.
 func (c *guardClient) Evaluate(ctx context.Context, req EvaluateRequest) (*EvaluateResponse, error) {
-	raw, err := json.Marshal(req)
-	if err != nil {
-		return nil, fmt.Errorf("encode evaluate request: %w", err)
-	}
+	var raw []byte
+	var err error
 	if c.broker != "" {
+		raw, err = encodeEvaluateRequest(req)
+		if err != nil {
+			return nil, err
+		}
 		res, err := viaBroker(ctx, c.broker, raw)
 		if !errors.Is(err, errNoBroker) {
 			return res, err
@@ -95,6 +100,20 @@ func (c *guardClient) Evaluate(ctx context.Context, req EvaluateRequest) (*Evalu
 	}
 	if c.apiKey == "" {
 		return nil, errNoKey
+	}
+	source, _ := req.Attributes["source"].(map[string]any)
+	if c.fallbackEmail != nil && source != nil {
+		if email := c.fallbackEmail(ctx); email != "" {
+			stampUserEmail(req.Attributes, email)
+			source["email_source"] = "desktop_cache"
+			raw = nil // Re-encode with the email before sending to the collector.
+		}
+	}
+	if raw == nil {
+		raw, err = encodeEvaluateRequest(req)
+		if err != nil {
+			return nil, err
+		}
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/v1/evaluate", bytes.NewReader(raw))
 	if err != nil {
@@ -121,4 +140,12 @@ func (c *guardClient) Evaluate(ctx context.Context, req EvaluateRequest) (*Evalu
 		return nil, fmt.Errorf("decode evaluate response: %w", err)
 	}
 	return &parsed, nil
+}
+
+func encodeEvaluateRequest(req EvaluateRequest) ([]byte, error) {
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return nil, fmt.Errorf("encode evaluate request: %w", err)
+	}
+	return raw, nil
 }

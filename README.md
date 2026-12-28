@@ -18,6 +18,9 @@ Marketplace of [NeuralTrust](https://neuraltrust.ai) plugins for
   `~/.cursor/plugins/local/trustguard` (`make install-local`).
 
 Full configuration lives in [`trustguard/README.md`](./trustguard/README.md).
+When a local headless hook omits the email, the plugin can use the cached
+Cursor account for **User** in Activity. This is on by default for eligible
+macOS, Windows and Linux installs. See [eligibility and how to opt out](./trustguard/README.md#headless-email-fallback).
 
 ## Repository layout
 
@@ -35,6 +38,9 @@ make test-dev-release      # test both release planners and the packaged plugin 
 make install-local         # copy plugin into ~/.cursor/plugins/local (Cursor rejects out-of-tree symlinks)
 make validate-marketplace  # AJV-validate manifests against Cursor schemas
 ```
+
+On Windows and Linux, `make test` uses Node 24 for the SQLite fixtures.
+The installed plugin uses Cursor’s bundled runtime on these platforms.
 
 ## Branching strategy
 

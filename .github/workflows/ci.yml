@@ -28,6 +28,12 @@ jobs:
       - name: Vet
         run: go vet ./cli/
 
+      - name: Set up Node for desktop cache tests
+        if: runner.os != 'macOS'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
       - name: Test
         run: go test -race ./cli/
 

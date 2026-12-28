@@ -36,6 +36,9 @@ type Config struct {
 	// evaluate request omits consumer_id; the account email still travels in
 	// attributes.user.email.
 	ConsumerID string `json:"consumer_id"`
+	// HeadlessEmailFallback allows a local desktop cache lookup when Cursor
+	// omits the account email. It defaults to true and is locked when managed.
+	HeadlessEmailFallback *bool `json:"headless_email_fallback"`
 	// Events disables individual hook events, e.g. {"postToolUse": false}.
 	Events map[string]bool `json:"events"`
 	// Broker is "auto" (default): when the TrustSensor endpoint agent serves
@@ -140,6 +143,9 @@ func applyOverlay(cfg *Config, overlay Config) {
 	}
 	if overlay.BrokerEndpoint != "" && !cfg.managed {
 		cfg.BrokerEndpoint = overlay.BrokerEndpoint
+	}
+	if overlay.HeadlessEmailFallback != nil && !cfg.managed {
+		cfg.HeadlessEmailFallback = overlay.HeadlessEmailFallback
 	}
 	if overlay.TransformAction != "" {
 		cfg.TransformAction = overlay.TransformAction
@@ -250,6 +256,10 @@ func (c *Config) eventEnabled(name string) bool {
 
 func (c *Config) reportNotice() bool {
 	return c.ReportNotice == nil || *c.ReportNotice
+}
+
+func (c *Config) headlessEmailFallback() bool {
+	return c.HeadlessEmailFallback == nil || *c.HeadlessEmailFallback
 }
 
 func looksLikeEmail(s string) string {

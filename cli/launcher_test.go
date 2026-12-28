@@ -34,6 +34,21 @@ func cursorDeliveries(event, eventFile string) []cursorDelivery {
 	}
 }
 
+func packagedHooks(t *testing.T, pluginDir string) map[string][]struct{ Command string } {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(pluginDir, "hooks", "hooks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Hooks map[string][]struct{ Command string }
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	return manifest.Hooks
+}
+
 func TestPackagedHookCommands(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "trustguard-cursor")
@@ -66,16 +81,7 @@ func TestPackagedHookCommands(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	raw, err := os.ReadFile(filepath.Join(pluginDir, "hooks", "hooks.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var manifest struct {
-		Hooks map[string][]struct{ Command string }
-	}
-	if err := json.Unmarshal(raw, &manifest); err != nil {
-		t.Fatal(err)
-	}
+	hooks := packagedHooks(t, pluginDir)
 
 	// Cursor runs hook commands in the person's bash or zsh on macOS and Linux. On
 	// Windows it runs them in pwsh when it is installed, Windows PowerShell otherwise.
@@ -94,10 +100,10 @@ func TestPackagedHookCommands(t *testing.T) {
 	// runAll runs the hook's command with the event in every shell and delivery, and
 	// checks that each run starts the binary exactly once.
 	runAll := func(t *testing.T, hook, event string, check func(t *testing.T, stdout string, status int)) {
-		if len(manifest.Hooks[hook]) != 1 {
+		if len(hooks[hook]) != 1 {
 			t.Fatalf("expected one packaged %s hook", hook)
 		}
-		command := manifest.Hooks[hook][0].Command
+		command := hooks[hook][0].Command
 		eventFile := filepath.Join(t.TempDir(), "payload.json")
 		if err := os.WriteFile(eventFile, []byte(event), 0o600); err != nil {
 			t.Fatal(err)
@@ -137,8 +143,8 @@ func TestPackagedHookCommands(t *testing.T) {
 		"postToolUse":        {"hook"},
 		"postToolUseFailure": {"hook"},
 	}
-	if len(manifest.Hooks) != len(want) {
-		t.Fatalf("expected %d packaged hooks, got %d", len(want), len(manifest.Hooks))
+	if len(hooks) != len(want) {
+		t.Fatalf("expected %d packaged hooks, got %d", len(want), len(hooks))
 	}
 	for hook, args := range want {
 		t.Run(hook, func(t *testing.T) {
