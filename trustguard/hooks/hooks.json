@@ -19,6 +19,12 @@
         "timeout": 30
       }
     ],
+    "beforeReadFile": [
+      {
+        "command": "./hooks/trustguard-hook.cmd",
+        "timeout": 30
+      }
+    ],
     "postToolUse": [
       {
         "command": "./hooks/trustguard-hook.cmd",

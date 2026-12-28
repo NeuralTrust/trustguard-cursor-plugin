@@ -7,7 +7,7 @@
 
 | Surface | When it runs | Backend |
 |---|---|---|
-| Hooks (`beforeSubmitPrompt`, `preToolUse`, `beforeMCPExecution`, `postToolUse`, `postToolUseFailure`) | Every agent turn / tool | TrustGuard `POST /v1/evaluate` |
+| Hooks (`beforeSubmitPrompt`, `preToolUse`, `beforeMCPExecution`, `beforeReadFile`, `postToolUse`, `postToolUseFailure`) | Every agent turn / tool | TrustGuard `POST /v1/evaluate` |
 | MCP server **TrustGate** | When the agent uses MCP tools | TrustGate MCP plane `…/{consumer}/mcp` |
 
 An admin creates **one Cursor collector** (firewall) and **one MCP consumer**
@@ -52,6 +52,11 @@ name, the tool, the server name, the model and the ids. The plugin adds two:
 | `plugin_version` | Version of the `trustguard-cursor` binary |
 | `ci` | `"true"` when the `CI` environment variable is true; omitted otherwise |
 
+`attributes.model` names the model for a Control's **Model** scope. `name` is
+Cursor's `model_id`, or `model` when there is none. `provider` is `anthropic`,
+`openai`, `google` or `xai` when the name is one of theirs. Cursor does not
+report the provider, so any other name is sent without one.
+
 ### 2. TrustGate MCP Gateway (tools)
 
 1. In NeuralTrust, create/select an **MCP consumer** and open **Connect**.
@@ -77,6 +82,7 @@ different credential.
 | `beforeSubmitPrompt` | User hits send | The prompt (`llm` / input) |
 | `preToolUse` | Before a built-in tool runs | Shell command (`all`) or tool call (`mcp` / input) |
 | `beforeMCPExecution` | Before an MCP tool runs | Tool call and available server identity (`mcp` / input) |
+| `beforeReadFile` | Before the model gets the text of a file | The text it is about to read (`mcp` / output) |
 | `postToolUse` | After a tool returns | Tool output (`mcp` / output) |
 | `postToolUseFailure` | After a tool fails, such as a command with a non-zero exit code | Error text, marked `isError` (`mcp` / output) |
 
@@ -109,13 +115,13 @@ runs the same Rate Limit Control, both checks can count.
 
 ### Verdicts
 
-| TrustGuard status | Prompt (`beforeSubmitPrompt`) | Tool call (`preToolUse` or `beforeMCPExecution`) | Tool result (`postToolUse`, `postToolUseFailure`) |
-|---|---|---|---|
-| `block` | Dropped — `TrustGuard blocked this action` | Denied | Context injected: treat result as untrusted |
-| `ask` | Submitted with warning (no confirmation UI) | `permission: "ask"` | Allowed — must not revoke an already-approved tool |
-| `transform` (a mask) | Dropped | Denied | Context injected: treat result as untrusted |
-| `report` | Allowed, optional notice for the person | Allowed, optional notice for the person | No-op |
-| `allow` / `skip` | Allowed | Allowed | No-op |
+| TrustGuard status | Prompt (`beforeSubmitPrompt`) | Tool call (`preToolUse` or `beforeMCPExecution`) | File text (`beforeReadFile`) | MCP result (`postToolUse`) | Other tool result (`postToolUse`, `postToolUseFailure`) |
+|---|---|---|---|---|---|
+| `block` | Dropped — `TrustGuard blocked this action` | Denied | Read denied | Replaced with a notice | Context injected: treat result as untrusted |
+| `ask` | Submitted with warning (no confirmation UI) | `permission: "ask"` | Allowed | Allowed | Allowed — must not revoke an already-approved tool |
+| `transform` (a mask) | Dropped | Denied | Read denied | Replaced with the masked result | Context injected: treat result as untrusted |
+| `report` | Allowed, optional notice for the person | Allowed, optional notice for the person | Allowed, optional notice for the person | No-op | No-op |
+| `allow` / `skip` | Allowed | Allowed | Allowed | No-op | No-op |
 
 Notes:
 
@@ -126,8 +132,12 @@ Notes:
   `beforeSubmitPrompt` still submits, with a warning.
 - A `transform` verdict (a mask) is always denied for prompts and tool calls:
   the plugin does not rewrite input, and the original is never forwarded.
-  `postToolUse` cannot replace a result, so it only flags it as untrusted.
-  `transform_action` is accepted in config and ignored.
+  Cursor cannot mask a file's text either, so the read is denied.
+- Cursor lets `postToolUse` replace the result of an MCP tool only. A masked
+  result over `max_content_bytes` is replaced with the notice.
+  `structuredContent` is dropped from a masked result when it comes back unchanged.
+  Any other tool's result still reaches the model, flagged as untrusted.
+- `transform_action` is accepted in config and ignored.
 - `postToolUse` cannot revoke a tool that already ran. Detector findings
   become `additional_context`. A gate `ask` on output is ignored so an
   approved PreToolUse is not re-challenged.
@@ -210,8 +220,9 @@ The first hook event downloads the pinned `trustguard-cursor` binary into
 `~/.trustguard/bin` in the background (SHA-256 verified). Until it lands, the
 bootstrap answers per `fail_mode`, resolved as the binary does: with
 `fail_mode: closed` it denies the event (`beforeSubmitPrompt`, `preToolUse`,
-`beforeMCPExecution`; `postToolUse` cannot block, so its result is marked
-untrusted), otherwise it allows so the editor never bricks. A binary already on `PATH` always
+`beforeMCPExecution`, `beforeReadFile`; `postToolUse` cannot block, so its result is marked
+untrusted), otherwise it allows so the editor never bricks. It answers the same way when the
+binary exits with an error. A binary already on `PATH` always
 wins (manual / MDM installs).
 
 ### MCP Gateway
@@ -239,9 +250,9 @@ Layer order: managed file → user file → environment.
 | `TRUSTGUARD_TIMEOUT_MS` | `timeout_ms` | `5000` | Per `/v1/evaluate` call |
 | `TRUSTGUARD_CONSUMER_ID` | `consumer_id` | _(unset)_ | Only source of `consumer_id`; omitted when unset. Cursor `user_email` goes to `attributes.user.email` |
 | — | `headless_email_fallback` | `true` | [Use the local Cursor account cache for eligible headless hooks](#headless-email-fallback). Locked when managed. |
-| — | `max_content_bytes` | `262144` | Clip size for tool output and errors sent to the guard |
+| — | `max_content_bytes` | `262144` | Clip size for file text, tool output and errors sent to the guard |
 | — | `report_notice` | `true` | Surface report-only findings to the user |
-| — | `events` | all on | e.g. `{"postToolUse": false}`. `postToolUseFailure` follows `postToolUse` unless set |
+| — | `events` | all on | e.g. `{"postToolUse": false}`. `beforeReadFile` and `postToolUseFailure` follow `postToolUse` unless set |
 
 Path overrides: `TRUSTGUARD_CURSOR_SYSTEM_CONFIG`, `TRUSTGUARD_CURSOR_CONFIG`.
 
@@ -285,7 +296,7 @@ trustguard/
 ├── mcp.json                     # TrustGate remote MCP entry (${…} placeholders)
 ├── assets/logo.svg
 ├── hooks/
-│   ├── hooks.json               # beforeSubmitPrompt, preToolUse, beforeMCPExecution, postToolUse, postToolUseFailure
+│   ├── hooks.json               # beforeSubmitPrompt, preToolUse, beforeMCPExecution, beforeReadFile, postToolUse, postToolUseFailure
 │   ├── trustguard-hook.cmd      # entry on every OS
 │   ├── trustguard-hook.sh       # macOS / Linux bootstrap
 │   └── trustguard-hook.ps1      # Windows bootstrap

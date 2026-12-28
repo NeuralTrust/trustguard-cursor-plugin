@@ -247,7 +247,7 @@ func (c *Config) eventEnabled(name string) bool {
 		switch name {
 		case "beforeMCPExecution":
 			enabled, found = c.Events["preToolUse"]
-		case "postToolUseFailure":
+		case "postToolUseFailure", "beforeReadFile":
 			enabled, found = c.Events["postToolUse"]
 		}
 	}

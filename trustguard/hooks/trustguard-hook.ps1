@@ -42,7 +42,8 @@ function Invoke-Hook([string]$Exe) {
         # PATH installations can supply a PowerShell command or batch shim.
         $OutputEncoding = $utf8
         $event | & $Exe @hookArgs
-        exit $LASTEXITCODE
+        if ($LASTEXITCODE) { Exit-FailOpen "trustguard-cursor exited with status $LASTEXITCODE" }
+        exit 0
     }
     # Write UTF-8 without a preamble and leave the response stream attached.
     $start = New-Object System.Diagnostics.ProcessStartInfo
@@ -57,7 +58,8 @@ function Invoke-Hook([string]$Exe) {
         $stream.Write($bytes, 0, $bytes.Length)
     } finally { $stream.Close() }
     $process.WaitForExit()
-    exit $process.ExitCode
+    if ($process.ExitCode -ne 0) { Exit-FailOpen "trustguard-cursor exited with status $($process.ExitCode)" }
+    exit 0
 }
 
 function Get-ConfigValue([string]$Path, [string]$Key) {

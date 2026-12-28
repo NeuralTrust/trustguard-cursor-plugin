@@ -136,7 +136,7 @@ func (c *guardClient) Evaluate(ctx context.Context, req EvaluateRequest) (*Evalu
 		return nil, fmt.Errorf("read evaluate response: %w", err)
 	}
 	var parsed EvaluateResponse
-	if err := json.Unmarshal(body, &parsed); err != nil {
+	if err := decodeNumbers(body, &parsed); err != nil {
 		return nil, fmt.Errorf("decode evaluate response: %w", err)
 	}
 	return &parsed, nil
