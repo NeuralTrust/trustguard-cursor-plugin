@@ -56,6 +56,20 @@ expect "managed open ignores env closed" "$allow" \
 expect "closed denies when the bin dir cannot be created" "$deny" \
   "$(boot_run TRUSTGUARD_FAIL_MODE=closed TRUSTGUARD_CURSOR_BIN_DIR="$tmp/not-a-dir/bin")"
 
+# A binary that breaks must not turn fail_mode closed into an allow.
+cmd="$repo_root/trustguard/hooks/trustguard-hook.cmd"
+version="$(sed -n 's/^VERSION="\(.*\)"$/\1/p' "$boot")"
+mkdir -p "$tmp/broken"
+printf '#!/bin/sh\nexit 2\n' > "$tmp/broken/trustguard-cursor-$version"
+chmod +x "$tmp/broken/trustguard-cursor-$version"
+broken_run() {
+  env -i PATH="/usr/bin:/bin" HOME="$tmp/home" TRUSTGUARD_CURSOR_BIN_DIR="$tmp/broken" \
+    TRUSTGUARD_CURSOR_SYSTEM_CONFIG="$tmp/none-system.json" TRUSTGUARD_CURSOR_CONFIG="$tmp/none-user.json" \
+    "$@" /bin/sh "$cmd" </dev/null 2>/dev/null
+}
+expect "broken binary allows when open" "$allow" "$(broken_run)"
+expect "broken binary denies when closed" "$deny" "$(broken_run TRUSTGUARD_FAIL_MODE=closed)"
+
 # A cached binary takes the normal path whatever fail_mode says.
 mkdir -p "$tmp/cached"
 version="$(sed -n 's/^VERSION="\(.*\)"$/\1/p' "$boot")"

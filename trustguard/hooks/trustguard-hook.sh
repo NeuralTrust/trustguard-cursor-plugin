@@ -71,6 +71,11 @@ fail_open() {
     exit 0
 }
 
+# trustguard-hook.cmd asks for this when the run that had the event exited non-zero.
+if [ "${1:-}" = "--failed" ]; then
+    fail_open "trustguard-cursor exited with an error"
+fi
+
 # 1. A binary on the PATH always wins (manual, MDM or package-manager install).
 if command -v trustguard-cursor >/dev/null 2>&1; then
     exec trustguard-cursor hook "$@"

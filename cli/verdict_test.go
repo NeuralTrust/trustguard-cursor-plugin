@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 )
 
@@ -81,7 +82,7 @@ func TestStopAgentIsIgnored(t *testing.T) {
 	t.Cleanup(srv.Close)
 	out := invokeHook(t, testConfig(srv.URL), shellPreToolUse())
 	want := hookOutput{Permission: permissionDeny, UserMessage: "TrustGuard blocked this action", AgentMessage: "TrustGuard blocked this action"}
-	if out != want {
+	if !reflect.DeepEqual(out, want) {
 		t.Fatalf("output = %+v, want %+v", out, want)
 	}
 }

@@ -38,11 +38,11 @@ func TestToolFailureAttributesLeaveTheContentOut(t *testing.T) {
 // Cursor reads only additional_context from this event.
 func TestToolFailureOutputOnlyAnnotates(t *testing.T) {
 	in := hookInput{HookEventName: "postToolUseFailure"}
-	if out := allowOutput(in); out != (hookOutput{}) {
+	if out := allowOutput(in); !reflect.DeepEqual(out, hookOutput{}) {
 		t.Fatalf("allow = %+v, want an empty answer", out)
 	}
 	out := toHookOutput(in, verdict{permission: permissionDeny, userMessage: "why", agentMessage: "why"})
-	if out.AdditionalContext == "" || out != (hookOutput{AdditionalContext: out.AdditionalContext}) {
+	if out.AdditionalContext == "" || !reflect.DeepEqual(out, hookOutput{AdditionalContext: out.AdditionalContext}) {
 		t.Fatalf("deny = %+v, want only additional_context", out)
 	}
 }

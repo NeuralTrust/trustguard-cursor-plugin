@@ -140,6 +140,7 @@ func TestPackagedHookCommands(t *testing.T) {
 		"beforeSubmitPrompt": {"hook"},
 		"preToolUse":         {"hook", "--paired-mcp"},
 		"beforeMCPExecution": {"hook"},
+		"beforeReadFile":     {"hook"},
 		"postToolUse":        {"hook"},
 		"postToolUseFailure": {"hook"},
 	}
@@ -168,17 +169,16 @@ func TestPackagedHookCommands(t *testing.T) {
 		})
 	}
 
-	// When the binary exits non-zero without an answer, the POSIX half allows
-	// explicitly and the Windows half passes the status on to Cursor.
-	t.Run("unreadable event", func(t *testing.T) {
-		wantStdout, wantStatus := `{"continue":true,"permission":"allow"}`, 0
-		if runtime.GOOS == "windows" {
-			wantStdout, wantStatus = "", 1
-		}
-		runAll(t, "preToolUse", "{", func(t *testing.T, stdout string, status int) {
-			if strings.TrimSpace(stdout) != wantStdout || status != wantStatus {
-				t.Fatalf("status %d, want %d and %q", status, wantStatus, wantStdout)
-			}
+	// When the binary exits non-zero without an answer, the event follows fail_mode.
+	for mode, want := range map[string]string{"open": permissionAllow, "closed": permissionDeny} {
+		t.Run("unreadable event, "+mode, func(t *testing.T) {
+			t.Setenv("TRUSTGUARD_FAIL_MODE", mode)
+			runAll(t, "preToolUse", "{", func(t *testing.T, stdout string, status int) {
+				var got hookOutput
+				if err := json.Unmarshal([]byte(stdout), &got); err != nil || got.Permission != want || status != 0 {
+					t.Fatalf("status %d and %q, want permission %q", status, stdout, want)
+				}
+			})
 		})
-	})
+	}
 }
