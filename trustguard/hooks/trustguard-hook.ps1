@@ -15,12 +15,12 @@
 
 param([switch]$InstallOnly, [switch]$PairedMCP)
 
-$Version = '0.1.10'
+$Version = '0.1.11'
 
 # Per-arch SHA-256 of the Windows release binaries (filled per release).
 $Sha256 = @{
-    'amd64' = 'aa1e064365c19d1299e5ff662751a89714384822bc36378d73bd35d01b6dffd9'
-    'arm64' = '9ed3e563379ea8ae303aca2ebd176a41d4a5d082688714a83e020f043a6c660b'
+    'amd64' = '164893bb265eaa83f699a8469781b24593fddd976f39a0eeb324d5a2d709ed42'
+    'arm64' = '80d45822ae9505ab791c6fe698e5ce52dd73c6380277225e77dcf3319ebf23fc'
 }
 
 function Invoke-Hook([string]$Exe) {
@@ -42,7 +42,8 @@ function Invoke-Hook([string]$Exe) {
         # PATH installations can supply a PowerShell command or batch shim.
         $OutputEncoding = $utf8
         $event | & $Exe @hookArgs
-        exit $LASTEXITCODE
+        if ($LASTEXITCODE) { Exit-FailOpen "trustguard-cursor exited with status $LASTEXITCODE" }
+        exit 0
     }
     # Write UTF-8 without a preamble and leave the response stream attached.
     $start = New-Object System.Diagnostics.ProcessStartInfo
@@ -57,7 +58,8 @@ function Invoke-Hook([string]$Exe) {
         $stream.Write($bytes, 0, $bytes.Length)
     } finally { $stream.Close() }
     $process.WaitForExit()
-    exit $process.ExitCode
+    if ($process.ExitCode -ne 0) { Exit-FailOpen "trustguard-cursor exited with status $($process.ExitCode)" }
+    exit 0
 }
 
 function Get-ConfigValue([string]$Path, [string]$Key) {
@@ -155,7 +157,7 @@ try {
     if (-not (Test-Path $lock)) {
         New-Item -ItemType Directory -Path $lock -ErrorAction SilentlyContinue | Out-Null
         Start-Process -FilePath 'powershell' -WindowStyle Hidden -ArgumentList @(
-            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-InstallOnly'
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-InstallOnly'
         )
     }
     Exit-FailOpen "trustguard-cursor $Version not installed yet; fetching it in the background"

@@ -7,7 +7,7 @@
 
 | Surface | When it runs | Backend |
 |---|---|---|
-| Hooks (`beforeSubmitPrompt`, `preToolUse`, `beforeMCPExecution`, `postToolUse`, `postToolUseFailure`) | Every agent turn / tool | TrustGuard `POST /v1/evaluate` |
+| Hooks (`beforeSubmitPrompt`, `preToolUse`, `beforeMCPExecution`, `beforeReadFile`, `postToolUse`, `postToolUseFailure`) | Every agent turn / tool | TrustGuard `POST /v1/evaluate` |
 | MCP server **TrustGate** | When the agent uses MCP tools | TrustGate MCP plane `…/{consumer}/mcp` |
 
 An admin creates **one Cursor collector** (firewall) and **one MCP consumer**
@@ -40,6 +40,8 @@ the firewall path.
 Attribution sends the Cursor account email as `attributes.user.email`. The
 collector already identifies the source. `consumer_id` is only sent when set
 via `TRUSTGUARD_CONSUMER_ID` or `consumer_id` in config.
+If a local headless hook omits the email, the [desktop fallback](#headless-email-fallback)
+is on by default.
 
 `attributes.cursor` carries the event's own fields, without its content or the
 MCP server address. For `beforeMCPExecution` it carries only the event
@@ -49,6 +51,11 @@ name, the tool, the server name, the model and the ids. The plugin adds two:
 |---|---|
 | `plugin_version` | Version of the `trustguard-cursor` binary |
 | `ci` | `"true"` when the `CI` environment variable is true; omitted otherwise |
+
+`attributes.model` names the model for a Control's **Model** scope. `name` is
+Cursor's `model_id`, or `model` when there is none. `provider` is `anthropic`,
+`openai`, `google` or `xai` when the name is one of theirs. Cursor does not
+report the provider, so any other name is sent without one.
 
 ### 2. TrustGate MCP Gateway (tools)
 
@@ -75,6 +82,7 @@ different credential.
 | `beforeSubmitPrompt` | User hits send | The prompt (`llm` / input) |
 | `preToolUse` | Before a built-in tool runs | Shell command (`all`) or tool call (`mcp` / input) |
 | `beforeMCPExecution` | Before an MCP tool runs | Tool call and available server identity (`mcp` / input) |
+| `beforeReadFile` | Before the model gets the text of a file | The text it is about to read (`mcp` / output) |
 | `postToolUse` | After a tool returns | Tool output (`mcp` / output) |
 | `postToolUseFailure` | After a tool fails, such as a command with a non-zero exit code | Error text, marked `isError` (`mcp` / output) |
 
@@ -107,13 +115,13 @@ runs the same Rate Limit Control, both checks can count.
 
 ### Verdicts
 
-| TrustGuard status | Prompt (`beforeSubmitPrompt`) | Tool call (`preToolUse` or `beforeMCPExecution`) | Tool result (`postToolUse`, `postToolUseFailure`) |
-|---|---|---|---|
-| `block` | Dropped, with the reason | Denied, with the reason | Context injected: `TrustGuard blocked this tool result: <reason>`, the call was already made, and treat result as untrusted |
-| `ask` | Submitted with the reason as a warning (no confirmation UI) | `permission: "ask"`, with the reason | Allowed — must not revoke an already-approved tool |
-| `transform` (a mask) | Dropped | Denied | Context injected: treat result as untrusted |
-| `report` | Allowed, optional notice for the person | Allowed, optional notice for the person | No-op |
-| `allow` / `skip` | Allowed | Allowed | No-op |
+| TrustGuard status | Prompt (`beforeSubmitPrompt`) | Tool call (`preToolUse` or `beforeMCPExecution`) | File text (`beforeReadFile`) | MCP result (`postToolUse`) | Other tool result (`postToolUse`, `postToolUseFailure`) |
+|---|---|---|---|---|---|
+| `block` | Dropped, with the reason | Denied, with the reason | Read denied, with the reason | Replaced with a notice that gives the reason | Context injected: `TrustGuard blocked this tool result: <reason>`, the call was already made, and treat result as untrusted |
+| `ask` | Submitted with the reason as a warning (no confirmation UI) | `permission: "ask"`, with the reason | Allowed | Allowed | Allowed — must not revoke an already-approved tool |
+| `transform` (a mask) | Dropped | Denied | Read denied | Replaced with the masked result | Context injected: treat result as untrusted |
+| `report` | Allowed, optional notice for the person | Allowed, optional notice for the person | Allowed, optional notice for the person | No-op | No-op |
+| `allow` / `skip` | Allowed | Allowed | Allowed | No-op | No-op |
 
 Notes:
 
@@ -135,8 +143,12 @@ Notes:
   `beforeSubmitPrompt` still submits, with a warning.
 - A `transform` verdict (a mask) is always denied for prompts and tool calls:
   the plugin does not rewrite input, and the original is never forwarded.
-  `postToolUse` cannot replace a result, so it only flags it as untrusted.
-  `transform_action` is accepted in config and ignored.
+  Cursor cannot mask a file's text either, so the read is denied.
+- Cursor lets `postToolUse` replace the result of an MCP tool only. A masked
+  result over `max_content_bytes` is replaced with the notice.
+  `structuredContent` is dropped from a masked result when it comes back unchanged.
+  Any other tool's result still reaches the model, flagged as untrusted.
+- `transform_action` is accepted in config and ignored.
 - `postToolUse` cannot revoke a tool that already ran. Detector findings
   become `additional_context`. A gate `ask` on output is ignored so an
   approved PreToolUse is not re-challenged.
@@ -146,11 +158,51 @@ Notes:
 When the managed file ships an `api_key` or a `broker` setting, the install
 is **managed**:
 
-- Locked: `api_key`, `data_url`, `fail_mode`, `broker`, `broker_endpoint` —
+- Locked: `api_key`, `data_url`, `fail_mode`, `broker`, `broker_endpoint`, `headless_email_fallback` —
   user file and env cannot replace them. A developer cannot disable or
   redirect the org firewall.
 - Soft prefs still layer: `timeout_ms`, `transform_action`, `events`,
   `consumer_id`.
+
+### Headless email fallback
+
+Some local Grok Build hooks report `cursor_version: "headless"` with an
+empty or missing `user_email`. By default, the plugin checks the local
+agent and reads the cached Cursor account email for these hooks. IT can
+use the same configuration on every machine. No email goes in the file.
+
+**To opt out**, add `"headless_email_fallback": false` to your existing
+`~/.trustguard/cursor.json`. On managed installs, IT must set it in the
+[system file](#1-trustguard-firewall-hooks). This disables only the cache
+lookup. Cursor's own hook email always takes precedence.
+
+The cache reflects the default desktop profile and may be stale. It cannot
+confirm who started a specific chat. Consider opting out for shared OS
+logins, multiple active Cursor accounts or custom profiles, especially
+when team policies depend on email.
+
+The plugin checks that the hook descends from the same user's local agent
+and recognizes the bundled runtime in these locations.
+
+| OS | Supported installs | Local agent check |
+|---|---|---|
+| macOS | Cursor or Grok Build in `/Applications` | `grok-agents` listening on the default user socket |
+| Windows | Cursor or Grok Build under `%LOCALAPPDATA%\Programs` or `%ProgramFiles%` | Process ID and creation time checked against the default agent record |
+| Linux | `/usr/share/cursor`, `/usr/share/grok-build`, `/opt/Cursor` or `/opt/cursor` | Process ID, boot ID and start time checked against the default agent record |
+
+Only direct collector calls use this lookup. The plugin queries just
+`cursorAuth/cachedEmail` in the default profile's `state.vscdb` in read-only
+mode. It uses system SQLite on macOS and the agent's bundled Node SQLite
+support on Windows and Linux. It skips CI, SSH, WSL, detected remote
+contexts and elevated hooks. An unrecognized installation, failed check,
+unavailable cache, invalid address or conflict with `CURSOR_USER_EMAIL`
+leaves the event without a fallback email. TrustSensor evaluations keep
+their existing identity handling.
+
+On success, the plugin sends `attributes.user.email` and sets
+`attributes.source.email_source` to `desktop_cache`. The original hook
+metadata and `consumer_id` stay unchanged. To verify, send a harmless
+prompt in the affected mode and check **User** and **Application** in Activity.
 
 ## Local / BYO setup
 
@@ -179,8 +231,9 @@ The first hook event downloads the pinned `trustguard-cursor` binary into
 `~/.trustguard/bin` in the background (SHA-256 verified). Until it lands, the
 bootstrap answers per `fail_mode`, resolved as the binary does: with
 `fail_mode: closed` it denies the event (`beforeSubmitPrompt`, `preToolUse`,
-`beforeMCPExecution`; `postToolUse` cannot block, so its result is marked
-untrusted), otherwise it allows so the editor never bricks. A binary already on `PATH` always
+`beforeMCPExecution`, `beforeReadFile`; `postToolUse` cannot block, so its result is marked
+untrusted), otherwise it allows so the editor never bricks. It answers the same way when the
+binary exits with an error. A binary already on `PATH` always
 wins (manual / MDM installs).
 
 ### MCP Gateway
@@ -207,9 +260,10 @@ Layer order: managed file → user file → environment.
 | `TRUSTGUARD_TRANSFORM_ACTION` | `transform_action` | _(ignored)_ | Accepted so existing config files load; a mask is denied whatever the value |
 | `TRUSTGUARD_TIMEOUT_MS` | `timeout_ms` | `5000` | Per `/v1/evaluate` call |
 | `TRUSTGUARD_CONSUMER_ID` | `consumer_id` | _(unset)_ | Only source of `consumer_id`; omitted when unset. Cursor `user_email` goes to `attributes.user.email` |
-| — | `max_content_bytes` | `262144` | Clip size for tool output and errors sent to the guard |
+| — | `headless_email_fallback` | `true` | [Use the local Cursor account cache for eligible headless hooks](#headless-email-fallback). Locked when managed. |
+| — | `max_content_bytes` | `262144` | Clip size for file text, tool output and errors sent to the guard |
 | — | `report_notice` | `true` | Surface report-only findings to the user |
-| — | `events` | all on | e.g. `{"postToolUse": false}`. `postToolUseFailure` follows `postToolUse` unless set |
+| — | `events` | all on | e.g. `{"postToolUse": false}`. `beforeReadFile` and `postToolUseFailure` follow `postToolUse` unless set |
 
 Path overrides: `TRUSTGUARD_CURSOR_SYSTEM_CONFIG`, `TRUSTGUARD_CURSOR_CONFIG`.
 
@@ -253,16 +307,24 @@ trustguard/
 ├── mcp.json                     # TrustGate remote MCP entry (${…} placeholders)
 ├── assets/logo.svg
 ├── hooks/
-│   ├── hooks.json               # beforeSubmitPrompt, preToolUse, beforeMCPExecution, postToolUse, postToolUseFailure
-│   ├── trustguard-hook.sh       # macOS / Linux (+ Git Bash)
-│   ├── trustguard-hook.cmd      # Windows entry
+│   ├── hooks.json               # beforeSubmitPrompt, preToolUse, beforeMCPExecution, beforeReadFile, postToolUse, postToolUseFailure
+│   ├── trustguard-hook.cmd      # entry on every OS
+│   ├── trustguard-hook.sh       # macOS / Linux bootstrap
 │   └── trustguard-hook.ps1      # Windows bootstrap
 └── skills/setup-trustguard/     # guided setup (firewall + MCP)
 ```
 
-The hook command is a polyglot —
-`sh ./hooks/trustguard-hook.sh || ./hooks/trustguard-hook.cmd` — so one
-`hooks.json` works on every OS.
+Every hook runs one file, `./hooks/trustguard-hook.cmd`, so one `hooks.json`
+works on every OS. A POSIX shell runs its first line, which starts
+`trustguard-hook.sh`. Windows runs the rest, which starts `trustguard-hook.ps1`
+and passes `--paired-mcp` on as `-PairedMCP`.
+
+Keep it a single command. Some Cursor runners append the event as a heredoc.
+With `a || b`, that input goes only to `b`. Other runners pipe the event to the
+command. Windows PowerShell 5.1 cannot parse `||`.
+
+On macOS and Linux, preserve the executable bit on `trustguard-hook.cmd`
+when copying the plugin so the shell can start the hook.
 
 ## Developing this repo
 

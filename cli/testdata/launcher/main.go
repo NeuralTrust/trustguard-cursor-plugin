@@ -1,4 +1,4 @@
-// Command launcher echoes its invocation and one JSON event for the packaging test.
+// Command launcher blocks one JSON event and echoes it with its arguments for the packaging test.
 package main
 
 import (
@@ -16,9 +16,10 @@ func main() {
 	var werr error
 	if err == nil {
 		out, _ := json.Marshal(struct {
-			Args  []string
-			Event json.RawMessage
-		}{os.Args[1:], event})
+			Permission string `json:"permission"`
+			Args       []string
+			Event      json.RawMessage
+		}{"deny", os.Args[1:], event})
 		_, werr = os.Stdout.Write(append(out, '\n'))
 	}
 	// The test reads this trace to tell a lost event from lost output.

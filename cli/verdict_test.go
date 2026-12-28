@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -132,6 +133,28 @@ func TestPostToolUseBlockReason(t *testing.T) {
 	}
 }
 
+func TestWithheldMCPResultGivesTheReason(t *testing.T) {
+	srv, _ := stubGuard(t, EvaluateResponse{Status: "block", Findings: []Finding{
+		reasonFinding("block", map[string]any{"public_reason": "the rule matched the result."}),
+	}})
+	out := invokeHook(t, testConfig(srv.URL), resultEvent("MCP:echo", nativeSecret))
+	want := textBlock("TrustGuard blocked this tool result: the rule matched the result. " + withheldResult)
+	if !reflect.DeepEqual(out.UpdatedMCPToolOutput, want) {
+		t.Fatalf("output = %+v, want %+v", out.UpdatedMCPToolOutput, want)
+	}
+}
+
+func TestReadFileBlockReason(t *testing.T) {
+	srv, _ := stubGuard(t, EvaluateResponse{Status: "block", Findings: []Finding{
+		reasonFinding("block", map[string]any{"public_reason": "the rule matched the file"}),
+	}})
+	out := invokeHook(t, testConfig(srv.URL), readEvent("text"))
+	want := hookOutput{Permission: permissionDeny, UserMessage: "TrustGuard blocked this action: the rule matched the file"}
+	if !reflect.DeepEqual(out, want) {
+		t.Fatalf("output = %+v, want %+v", out, want)
+	}
+}
+
 func TestReportKeepsItsOwnText(t *testing.T) {
 	disabled := false
 	findings := []Finding{reasonFinding("report", map[string]any{"public_reason": runawayReason})}
@@ -152,7 +175,7 @@ func TestReportKeepsItsOwnText(t *testing.T) {
 			cfg.ReportNotice = tc.reportNotice
 			out := invokeHook(t, cfg, shellPreToolUse())
 			want := hookOutput{Permission: permissionAllow, UserMessage: tc.want}
-			if out != want {
+			if !reflect.DeepEqual(out, want) {
 				t.Fatalf("output = %+v, want %+v", out, want)
 			}
 		})
@@ -230,7 +253,7 @@ func TestStopAgentIsIgnored(t *testing.T) {
 	t.Cleanup(srv.Close)
 	out := invokeHook(t, testConfig(srv.URL), shellPreToolUse())
 	want := hookOutput{Permission: permissionDeny, UserMessage: blockedMessage, AgentMessage: blockedMessage}
-	if out != want {
+	if !reflect.DeepEqual(out, want) {
 		t.Fatalf("output = %+v, want %+v", out, want)
 	}
 }
