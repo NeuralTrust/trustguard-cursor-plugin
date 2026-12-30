@@ -13,17 +13,17 @@
 # workflow on every push to main.
 set -u
 
-VERSION="0.1.12"
+VERSION="0.1.13"
 BASE_URL="${TRUSTGUARD_CURSOR_DOWNLOAD_BASE:-https://github.com/NeuralTrust/trustguard-cursor-plugin/releases/download}"
 BIN_DIR="${TRUSTGUARD_CURSOR_BIN_DIR:-$HOME/.trustguard/bin}"
 
 # Per-platform SHA-256 of the release binaries (filled per release).
-SHA256_darwin_amd64="1083b2ccdf7e59e185fda9227cf09f75eb96277e5ec2025eebf8a384cac8991b"
-SHA256_darwin_arm64="9501efaa71eb514ebbdf413ffd17c84e52e3c5832c95dffa324ca5a7acf4e6d9"
-SHA256_linux_amd64="79a51f0d46fb70cef8cfe5a29fff8d5a6d67815df31b540539b28de1dab6bf9f"
-SHA256_linux_arm64="b980682e4c44b408f76e93734e2ff442cdbaffb098a361ca6591586c94dba9d0"
-SHA256_windows_amd64="9c8a39a605ced22f761249adedc61eb30988a0a8c9935d7e3e4b88b4478051d2"
-SHA256_windows_arm64="694cad60a834d697d6ee04793e6b166c726ba8e5a36989811dd54ebd22ad9d4a"
+SHA256_darwin_amd64="4686612e664f1e32afdbdc58be1f4e191088df86c51b7bdbb4c4fbdd82b7e6cf"
+SHA256_darwin_arm64="35aefe9b48367a60f6fef584d0d9de58c01730388987ceb6654b7300bbd5770d"
+SHA256_linux_amd64="c5137cb60b279f47eee41a5dc365532517c3dea33e0a29a98006a82ffb30494f"
+SHA256_linux_arm64="2011bba2dd0ca83e288475cb8e853980093614001689860c7e806c4045865ab6"
+SHA256_windows_amd64="69023ab06687f3f1de28da845911d4b7285f2b0077438da593954a438963e2f4"
+SHA256_windows_arm64="b3cf14bbca9202a8f10ef430f2beaac7eb20bf2104b83b96823003a077cc9a30"
 
 # json_field FILE KEY prints the first string value of KEY in FILE, or nothing.
 json_field() {
